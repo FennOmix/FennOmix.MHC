@@ -1219,8 +1219,8 @@ def predict_binding_classifier(
     out_file: str | Path,
     peptide_column: str = "pep",
     allele_column: str = "mhc",
-    left_flank_column: str = "left",
-    right_flank_column: str = "right",
+    left_flank_column: str | None = None,
+    right_flank_column: str | None = None,
     hla_file_path: str | Path | None = None,
     min_peptide_length: int = 8,
     max_peptide_length: int = 15,
@@ -1229,8 +1229,17 @@ def predict_binding_classifier(
     device: str = "cuda",
     use_pseudo: bool | None = None,
     max_rows: int | None = None,
+    allow_empty_boundary_flanks: bool = False,
 ) -> dict:
-    """Run a trained binding classifier checkpoint on peptide/HLA pairs from CSV."""
+    """Explicitly score CSV pairs with a trained classifier, not distance/rank.
+
+    The formal flank-enabled checkpoint requires left/right context. Explicit
+    flank column names take precedence; None uses the checkpoint's saved defaults
+    (normally left/right). Missing context raises ValueError without a fallback.
+    Only confirmed protein boundaries may use allow_empty_boundary_flanks=True
+    to preserve the historical empty-sequence handling. Inference uses evaluation
+    mode; optional encoder fine-tuning belongs to train_binding_classifier().
+    """
 
     return _predict_binding_classifier(
         dataset_path=dataset_path,
@@ -1248,6 +1257,7 @@ def predict_binding_classifier(
         device=device,
         use_pseudo=use_pseudo,
         max_rows=max_rows,
+        allow_empty_boundary_flanks=allow_empty_boundary_flanks,
     )
 
 

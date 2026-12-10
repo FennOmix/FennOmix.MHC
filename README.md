@@ -25,7 +25,7 @@ python -m pip install 'git+https://github.com/FennOmix/FennOmix.MHC.git@release/
 The branch and `v0.1.0-rc1` Release are **not yet published**. Use local artifacts
 until authorized publication. A tested CPU profile is in
 `requirements/constraints-cpu-py311.txt`; see
-`PROFESSOR_INSTALL_AND_SMOKE_TEST.md` for fixed-commit installation and verification.
+`INSTALLATION_AND_SMOKE_TEST.md` for fixed-commit installation and verification.
 
 ## Command line interface
 
@@ -59,10 +59,16 @@ fennomix-mhc predict-mhc-binders-for-epitopes --peptide-file peptides.tsv \
 
 Additional commands `deconvolute-peptides` and `deconvolute-and-predict-peptides` are also available.
 
-### Downstream binding classifier
+### Optional downstream binding classifier
 
-The classifier adds explicit peptide-HLA interaction features and optional left/right
-flank embeddings. The confirmed best model uses separate peptide and flank encoders,
+The default prediction commands above remain the pretrained embedding-distance
+and background-calibrated binding-rank workflow. They do not require flank columns
+and never select a different model because a flank column happens to be present.
+Classifier prediction requires the explicit `predict-binding-classifier` command
+or `pipeline_api.predict_binding_classifier()` API.
+
+The classifier adds explicit peptide-HLA interaction features. The formal Figure 4b
+checkpoint requires both left and right flank information and uses separate peptide and flank encoders,
 a fixed HLA embedding library, and an MLP with input 3362 and hidden layers 512/128.
 Left and right flanks share one flank encoder. `classifier_probability` is the
 sigmoid of `classifier_logit`, not an embedding distance or a calibrated binding
@@ -77,10 +83,64 @@ fennomix-mhc predict-binding-classifier --dataset-path pairs.csv \
 fennomix-mhc train-binding-classifier --help
 ```
 
-CSV columns default to `mhc,pep`; flank-enabled checkpoints also require `left,right`.
-Training additionally requires binary `label`. Checkpoint column settings are
-restored by the loader. See `examples/classifier_inference.py` and optional
+The formal classifier CSV requires `mhc,pep,left,right`. Missing flank columns or
+empty/missing values raise a clear error without writing predictions or falling
+back to distance/rank. Explicit `--left-flank-column n_flank --right-flank-column c_flank`
+overrides take precedence over saved checkpoint column names. The API equivalents
+are `left_flank_column="n_flank", right_flank_column="c_flank"`; omitted options
+use checkpoint defaults (normally `left,right`).
+
+Only if empty flanks represent **confirmed protein boundaries**, explicitly pass
+`--allow-empty-boundary-flanks` (API: `allow_empty_boundary_flanks=True`). This emits
+a warning and retains the historical empty-sequence preprocessing, without adding
+amino acids or inventing padding. It must not be used to substitute for unknown
+context. The original builder extracts the available sequence up to each protein
+boundary, so a boundary flank may be shorter or empty. Historical non-flank
+experimental checkpoints remain loadable; they are not the formal released model.
+
+| Prediction mode | Input | Output and use |
+|---|---|---|
+| Default pretrained workflow | Peptides and requested HLA alleles/sequences; no flank context required | Existing embedding distances and background-calibrated ranks for prediction/retrieval |
+| Explicit classifier | HLA-peptide pairs plus both flanks for the formal checkpoint | One `classifier_probability` per supported pair, auxiliary `classifier_logit`, status for unsupported rows |
+
+The original `predict-epitopes-for-mhc` TSV retains its historical columns
+`sequence,best_allele,best_allele_dist`; it does not gain a rank or classifier score
+column in this update. The existing retriever API exposes `best_allele_rank` from
+the background distribution. Distances/ranks are not classifier probabilities.
+
+Training additionally requires binary `label`. Training defaults to fixed encoder
+features, with separate explicit flags for peptide/flank/HLA encoder fine-tuning;
+classifier inference uses evaluation mode. See `examples/classifier_inference.py` and optional
 `research/` utilities. No weights or benchmark datasets are included in Git or wheels.
+
+### Optional supervised classifier training
+
+This candidate retains the existing `binding_classifier.train_binding_classifier()`
+implementation, the public `pipeline_api.train_binding_classifier()` API, and the
+`train-binding-classifier` CLI. Training uses labeled peptide-HLA pairs and is an
+explicit downstream task, not the default distance/rank prediction path. Fixed
+encoder features are the training default; flags explicitly enable peptide,
+separate flank, and downstream HLA encoder fine-tuning. Upstream ESM features
+remain frozen even when the downstream HLA encoder is fine-tuned.
+
+```bash
+# Illustrative downstream fine-tuning, not a new encoder-pretraining entry point.
+fennomix-mhc train-binding-classifier --dataset-path labeled_pairs.csv \
+    --out-folder classifier_run --use-flanks --separate-flank-encoder \
+    --fine-tune-peptide-encoder --fine-tune-flank-encoder --device cpu
+```
+
+The corresponding API is `pipeline_api.train_binding_classifier(...,
+use_flanks=True, separate_flank_encoder=True, fine_tune_peptide_encoder=True,
+fine_tune_flank_encoder=True)`. Training CSVs additionally require binary `label`;
+flank-enabled training uses the selected left/right context columns. See
+`train-binding-classifier --help` for existing options and `research/README.md`
+for Figure 4 evaluation, speed, and learning-curve utilities. These are existing
+downstream tools, not an added standalone classifier-training script.
+
+A complete independent contrastive encoder pretraining pipeline is **not included
+in this release scope**. Pretrained encoder loading and optional downstream
+supervised fine-tuning must not be interpreted as providing that pipeline.
 
 ### Explicit Model Cache and Offline Inference
 

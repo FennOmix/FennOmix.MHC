@@ -6,7 +6,7 @@ import fennomix_mhc
 @click.group(
     context_settings=dict(help_option_names=["-h", "--help"]),
     invoke_without_command=True,
-    help="Foundation model to embed molecules and peptides for MHC class I binding prediction",
+    help="Pretrained model to embed molecules and peptides for MHC class I binding prediction",
 )
 @click.pass_context
 @click.version_option(fennomix_mhc.__version__, "-v", "--version")
@@ -528,7 +528,7 @@ def deconvolute_and_predict_peptides(
 
 @run.command(
     "train-binding-classifier",
-    help="Train a supervised peptide-HLA binding classifier on frozen FennOmix embeddings.",
+    help="Train a supervised peptide-HLA classifier with fixed embeddings or optional encoder fine-tuning.",
 )
 @click.option(
     "--dataset-path",
@@ -922,16 +922,20 @@ def train_binding_classifier(
 @click.option(
     "--left-flank-column",
     type=str,
-    default="left",
-    show_default=True,
-    help="Column name containing the left flank sequence.",
+    default=None,
+    help="Left flank column override; otherwise use checkpoint setting (normally left).",
 )
 @click.option(
     "--right-flank-column",
     type=str,
-    default="right",
-    show_default=True,
-    help="Column name containing the right flank sequence.",
+    default=None,
+    help="Right flank column override; otherwise use checkpoint setting (normally right).",
+)
+@click.option(
+    "--allow-empty-boundary-flanks",
+    is_flag=True,
+    default=False,
+    help="Allow legacy empty flanks ONLY for confirmed protein boundaries, not unknown context.",
 )
 @click.option(
     "--hla-file",
@@ -996,25 +1000,30 @@ def predict_binding_classifier(
     embedding_batch_size,
     device,
     max_rows,
+    allow_empty_boundary_flanks,
 ):
     import fennomix_mhc.pipeline_api as pipeline_api
 
-    pipeline_api.predict_binding_classifier(
-        dataset_path=dataset_path,
-        checkpoint_path=checkpoint_path,
-        out_file=out_file,
-        peptide_column=peptide_column,
-        allele_column=allele_column,
-        left_flank_column=left_flank_column,
-        right_flank_column=right_flank_column,
-        hla_file_path=hla_file,
-        min_peptide_length=min_peptide_length,
-        max_peptide_length=max_peptide_length,
-        batch_size=batch_size,
-        embedding_batch_size=embedding_batch_size,
-        device=device,
-        max_rows=max_rows,
-    )
+    try:
+        pipeline_api.predict_binding_classifier(
+            dataset_path=dataset_path,
+            checkpoint_path=checkpoint_path,
+            out_file=out_file,
+            peptide_column=peptide_column,
+            allele_column=allele_column,
+            left_flank_column=left_flank_column,
+            right_flank_column=right_flank_column,
+            hla_file_path=hla_file,
+            min_peptide_length=min_peptide_length,
+            max_peptide_length=max_peptide_length,
+            batch_size=batch_size,
+            embedding_batch_size=embedding_batch_size,
+            device=device,
+            max_rows=max_rows,
+            allow_empty_boundary_flanks=allow_empty_boundary_flanks,
+        )
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
 
 
 if __name__ == "__main__":

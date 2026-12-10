@@ -1,4 +1,4 @@
-# Professor installation and smoke test
+# Installation and smoke test
 
 ## Publication status
 
@@ -91,12 +91,19 @@ artifact and is not part of the four formal assets.
 
 `examples/smoke_pairs.csv` contains three supported synthetic demonstration pairs
 and one deliberately unsupported allele. Its columns are `mhc,pep,left,right`.
+The formal classifier requires both flank columns and non-missing context;
+explicitly select `predict-binding-classifier` or its API to use it. Custom column
+names override checkpoint defaults. Empty context is rejected unless
+`--allow-empty-boundary-flanks` (API: `allow_empty_boundary_flanks=True`) explicitly
+confirms protein-boundary context; this retains legacy empty-sequence processing
+with a warning, not a new padding policy. Do not use it to replace unknown context.
+The original distance/rank commands remain independent and require no flanks.
 
 ```bash
 # Local/offline test; full HLA test additionally needs the upstream ESM2 cache.
-python examples/professor_smoke_test.py --model-dir ./model_cache --offline --out-dir ./smoke_output
+python examples/smoke_test.py --model-dir ./model_cache --offline --out-dir ./smoke_output
 # If the upstream ESM2 cache is not present yet, test the fixed-library path first:
-python examples/professor_smoke_test.py --model-dir ./model_cache --offline --skip-full-hla --out-dir ./smoke_output
+python examples/smoke_test.py --model-dir ./model_cache --offline --skip-full-hla --out-dir ./smoke_output
 ```
 
 To obtain ESM2 online through its upstream source, run without `--offline`; this

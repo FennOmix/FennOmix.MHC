@@ -1,4 +1,4 @@
-"""Minimal CSV inference using an explicitly supplied, trusted checkpoint."""
+"""Explicit classifier inference; the formal checkpoint requires both flank columns."""
 
 import argparse
 

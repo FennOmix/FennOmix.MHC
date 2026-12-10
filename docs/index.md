@@ -37,7 +37,7 @@ python -m pip install 'git+https://github.com/FennOmix/FennOmix.MHC.git@release/
 ```
 
 The branch and fixed model Release are not yet published. The repository's
-`PROFESSOR_INSTALL_AND_SMOKE_TEST.md` gives local and post-publication instructions.
+`INSTALLATION_AND_SMOKE_TEST.md` gives local and post-publication instructions.
 See [model distribution](model_distribution.md) for the four pinned assets, ESM2,
 offline mode, background input and trusted-pickle boundaries.
 
@@ -96,3 +96,19 @@ predict_epitopes_for_mhc(
     "./output",
 )
 ```
+
+## Optional downstream classifier
+
+The existing `pipeline_api.train_binding_classifier()` API and
+`train-binding-classifier` CLI train a supervised classifier with fixed encoder
+features by default and explicitly selected encoder fine-tuning when requested.
+The separate `pipeline_api.predict_binding_classifier()` API and
+`predict-binding-classifier` CLI perform checkpoint scoring. The formal classifier
+requires peptide, HLA and both flank contexts; missing context is rejected rather
+than selecting another mode. See the repository README for custom flank names and
+the explicit confirmed-boundary policy.
+
+These optional training/inference interfaces do not replace the default pretrained
+distance/rank prediction workflow. Existing Figure 4 utilities are retained in
+`research/scripts/`. A complete independent contrastive encoder pretraining pipeline
+and an additional standalone classifier-training script are outside this release scope.

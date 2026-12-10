@@ -7,6 +7,8 @@ import logging
 import math
 import pickle
 import re
+import warnings
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -446,7 +448,7 @@ class PreparedBindingData:
 
 @dataclass
 class LoadedBindingClassifier:
-    """Loaded classifier head and frozen asset configuration."""
+    """Loaded classifier and encoder configuration for evaluation-only scoring."""
 
     model: PairClassifierHead
     device: str
@@ -548,7 +550,7 @@ class SequenceBindingDataset(Dataset):
 
 
 class PairClassifierHead(nn.Module):
-    """MLP head over frozen peptide/HLA embeddings."""
+    """MLP head over peptide/HLA embeddings, with optional flank features."""
 
     def __init__(
         self,
@@ -586,7 +588,7 @@ class PairClassifierHead(nn.Module):
         left_flank_embeddings: torch.Tensor | None = None,
         right_flank_embeddings: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        """Construct pairwise features from frozen embeddings."""
+        """Construct pairwise features from the supplied embeddings."""
 
         abs_diff = torch.abs(hla_embeddings - peptide_embeddings)
         elementwise_product = hla_embeddings * peptide_embeddings
@@ -1587,8 +1589,9 @@ def _load_binding_classifier_checkpoint(
     checkpoint_path: str | Path,
     device: str = "cuda",
     use_pseudo: bool | None = None,
+    input_validator: Callable[[dict[str, Any]], None] | None = None,
 ) -> LoadedBindingClassifier:
-    """Load a saved classifier head checkpoint."""
+    """Load a checkpoint, optionally validating input before building encoders."""
 
     device = _resolve_device(device)
     if (
@@ -1600,6 +1603,8 @@ def _load_binding_classifier_checkpoint(
         ensure_assets(FENNOMIXMHC_MODEL_DIR, ["binding_classifier.pt"])
     checkpoint = torch.load(checkpoint_path, weights_only=True, map_location=device)
     config = checkpoint.get("config", {})
+    if input_validator is not None:
+        input_validator(config)
 
     resolved_use_pseudo = config.get("use_pseudo", False)
     if use_pseudo is not None:
@@ -1669,14 +1674,62 @@ def _load_binding_classifier_checkpoint(
     )
 
 
+def _validate_prediction_flanks(
+    df: pd.DataFrame,
+    left_column: str,
+    right_column: str,
+    allow_empty_boundary_flanks: bool,
+) -> None:
+    """Reject missing context; retain legacy empty-boundary handling only by opt-in."""
+    required = [left_column, right_column]
+    missing = [name for name in required if name not in df.columns]
+    if missing:
+        raise ValueError(
+            "This classifier checkpoint requires left and right flank sequences. "
+            f"Missing CSV columns: {', '.join(missing)}. Provide `left` and `right` "
+            "columns (default names), or specify --left-flank-column and "
+            "--right-flank-column (API: left_flank_column/right_flank_column). "
+            "Example: fennomix-mhc predict-binding-classifier --dataset-path pairs.csv "
+            "--checkpoint-path binding_classifier.pt --out-file predictions.csv. "
+            "No distance/rank fallback is performed."
+        )
+    empty = df[required].isna() | df[required].astype(str).apply(
+        lambda column: column.str.strip().eq("")
+    )
+    if empty.any().any():
+        details = "; ".join(
+            f"{name}: data rows {', '.join(str(i + 1) for i in np.flatnonzero(empty[name])[:5])}"
+            for name in required
+            if empty[name].any()
+        )
+        if not allow_empty_boundary_flanks:
+            raise ValueError(
+                "This classifier requires non-missing left/right flank information. "
+                f"Empty or missing values detected ({details}). Supply the flank "
+                "sequences; do not replace unknown context with empty strings. "
+                "For confirmed protein boundaries only, explicitly use "
+                "--allow-empty-boundary-flanks (API: allow_empty_boundary_flanks=True) "
+                "to retain the historical empty-sequence handling. "
+                "No distance/rank fallback is performed."
+            )
+        warnings.warn(
+            "Empty flank values are being treated as confirmed protein boundaries "
+            "using the historical empty-sequence handling, without added residues. "
+            "This opt-in must not be used for unknown or omitted context. "
+            f"Affected input: {details}.",
+            UserWarning,
+            stacklevel=2,
+        )
+
+
 def predict_binding_classifier(
     dataset_path: str | Path,
     checkpoint_path: str | Path,
     out_file: str | Path,
     peptide_column: str = "pep",
     allele_column: str = "mhc",
-    left_flank_column: str = "left",
-    right_flank_column: str = "right",
+    left_flank_column: str | None = None,
+    right_flank_column: str | None = None,
     hla_file_path: str | Path | None = None,
     min_peptide_length: int = 8,
     max_peptide_length: int = 15,
@@ -1685,25 +1738,59 @@ def predict_binding_classifier(
     device: str = "cuda",
     use_pseudo: bool | None = None,
     max_rows: int | None = None,
+    allow_empty_boundary_flanks: bool = False,
 ) -> dict[str, Any]:
     """Score peptide/HLA pairs with a trained binding classifier head.
 
     The input CSV is preserved row-wise. Unsupported or invalid rows are kept in the
     output with ``classifier_supported=False`` and missing scores.
+    Flank-enabled checkpoints require context explicitly; there is no fallback to
+    embedding-distance prediction. Explicit column names override checkpoint defaults.
+    Empty context is rejected unless the caller confirms protein boundaries via
+    ``allow_empty_boundary_flanks=True``, which preserves legacy preprocessing.
     """
+
+    df = pd.read_csv(dataset_path, nrows=max_rows)
+    input_validated = False
+
+    def validate_input(config: dict[str, Any]) -> None:
+        nonlocal input_validated
+        if config.get("use_flanks", False):
+            _validate_prediction_flanks(
+                df,
+                config.get("left_flank_column", "left")
+                if left_flank_column is None
+                else left_flank_column,
+                config.get("right_flank_column", "right")
+                if right_flank_column is None
+                else right_flank_column,
+                allow_empty_boundary_flanks,
+            )
+        input_validated = True
 
     loaded = _load_binding_classifier_checkpoint(
         checkpoint_path=checkpoint_path,
         device=device,
         use_pseudo=use_pseudo,
+        input_validator=validate_input,
     )
     peptide_encoder = loaded.peptide_encoder
     flank_encoder = loaded.flank_encoder
     hla_encoder = loaded.hla_encoder
     use_flanks = loaded.use_flanks
     if use_flanks:
-        left_flank_column = loaded.left_flank_column
-        right_flank_column = loaded.right_flank_column
+        left_flank_column = (
+            loaded.left_flank_column if left_flank_column is None else left_flank_column
+        )
+        right_flank_column = (
+            loaded.right_flank_column
+            if right_flank_column is None
+            else right_flank_column
+        )
+        if not input_validated:
+            _validate_prediction_flanks(
+                df, left_flank_column, right_flank_column, allow_empty_boundary_flanks
+            )
     if peptide_encoder is None:
         peptide_encoder, _, _ = _load_classifier_assets(
             device=loaded.device,
@@ -1720,7 +1807,6 @@ def predict_binding_classifier(
         hla_file_path=hla_file_path,
     )
     allele_lookup = _build_allele_embedding_lookup(hla_df, hla_embeddings)
-    df = pd.read_csv(dataset_path, nrows=max_rows)
     result_df = df.copy()
     result_df["sequence"] = (
         result_df[peptide_column].astype(str).str.strip().str.upper()
@@ -1950,7 +2036,11 @@ def train_binding_classifier(
     learning_rate: float | None = None,
     encoder_learning_rate: float | None = None,
 ) -> dict[str, Any]:
-    """Train a supervised binding classifier on top of frozen FennOmix embeddings."""
+    """Train the head with fixed embeddings by default or explicitly fine-tune encoders.
+
+    Peptide, separate flank, and downstream HLA encoders can be unfrozen by their
+    respective fine-tuning flags. Upstream ESM features remain frozen.
+    """
 
     if learning_rate is not None:
         head_learning_rate = learning_rate

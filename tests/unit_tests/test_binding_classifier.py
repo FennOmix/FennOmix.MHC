@@ -228,7 +228,10 @@ def test_predict_binding_classifier_with_mocked_assets(tmp_path, monkeypatch):
 
     monkeypatch.setattr(
         "fennomix_mhc.binding_classifier._load_binding_classifier_checkpoint",
-        lambda checkpoint_path, device, use_pseudo=None: LoadedBindingClassifier(
+        lambda checkpoint_path,
+        device,
+        use_pseudo=None,
+        input_validator=None: LoadedBindingClassifier(
             model=DummyClassifier(),
             device="cpu",
             use_pseudo=False,
