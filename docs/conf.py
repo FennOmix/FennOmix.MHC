@@ -24,7 +24,7 @@ project = "fennomix-mhc"
 copyright = "2025, FennOmix Lab, Westlake University, China"
 author = "Wen-Feng Zeng"
 
-release = "0.0.1-dev0"
+release = "0.1.0rc1"
 
 # -- General configuration ---------------------------------------------------
 

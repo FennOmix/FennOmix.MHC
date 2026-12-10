@@ -1,11 +1,20 @@
-alphabase
-peptdeep
+alphabase>=1.7,<2
+peptdeep>=1.4,<2
 pydivsufsort
-fair-esm
+fair-esm==2.0.0
 matplotlib
-pre-commit
 click
 faiss-cpu
 logomaker
 plotly
 umap-learn
+numpy>=1.26,<2
+pandas>=2,<3
+# Newer pyarrow wheels require NumPy 2; the verified model stack uses NumPy 1.26.
+pyarrow>=14,<22
+torch>=2.2,<3
+transformers>=4.48,<5
+scipy
+scikit-learn
+numba
+tqdm

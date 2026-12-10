@@ -2,6 +2,26 @@
 *.DS_Store
 *sandbox*
 
+# Model assets and private experimental inputs must stay outside Git.
+*.pt
+*.pth
+*.ckpt
+*.pkl
+*.safetensors
+foundation_model/
+release_staging/
+model_cache/
+smoke_output/
+clean_env/
+Datasets/
+datasets/
+run_cls_*/
+curve_runs*/
+speed_test/
+*.pem
+*.key
+*.env
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]

@@ -9,7 +9,8 @@ mhc_model_pseudo: "mhc_model_pseudo_v20250730.pt"
 mhc_embedding_pseudo: "mhc_embeds_pseudo_v20250730.pkl"
 
 background_fasta: "background.fasta"
-download_url: "https://fennomix.lab.westlake.edu.cn/resource/mhc/model/"
+download_url: "https://github.com/FennOmix/FennOmix.MHC/releases/download/v0.1.0-rc1/"
+model_version: "v0.1.0-rc1"
 
 log_file_name: "fennomix_mhc.log"
 log_level: "info"

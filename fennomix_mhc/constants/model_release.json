@@ -1,0 +1,11 @@
+{
+  "candidate_tag": "v0.1.0-rc1",
+  "publication_status": "PENDING_AUTHOR_APPROVAL_NOT_PUBLISHED",
+  "repository": "FennOmix/FennOmix.MHC",
+  "assets": {
+    "mhc_model_v20240819.pt": {"role": "pretrained_hla_encoder", "size_bytes": 11093387},
+    "pept_model_v20240819.pt": {"role": "pretrained_peptide_encoder", "size_bytes": 44803916},
+    "mhc_embeds_v20240819.pkl": {"role": "fixed_hla_embedding_library", "size_bytes": 36623366},
+    "binding_classifier.pt": {"role": "best_downstream_classifier_figure4b", "size_bytes": 96761546}
+  }
+}
