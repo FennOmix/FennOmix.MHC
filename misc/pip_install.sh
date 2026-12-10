@@ -25,5 +25,5 @@ conda run -n $ENV_NAME --no-capture-output pip install -e "../.$INSTALL_STRING"
 
 conda run -n $ENV_NAME --no-capture-output pip freeze
 
-# check and download the model
-conda run -n $ENV_NAME --no-capture-output fennomix-mhc check
+# Installation must not implicitly download models or launch inference.
+conda run -n $ENV_NAME --no-capture-output fennomix-mhc --help
