@@ -19,7 +19,8 @@ DATA_ROOT=/path/to/benchmark GPU=0 bash research/scripts/run_learning_curve_bala
 `DATA_ROOT` contains `Datasets/learning_curve/el_train_pool.csv`,
 `Datasets/learning_curve/el_val_fixed.csv` and `Datasets/el_test.csv` by default;
 the original dataset-specific variables can override these locations. No private
-server path is required. No training job is run by the package or default tests.
+server path is required. Default tests may train a tiny head on synthetic tensors;
+they never launch paper-scale training or use the benchmark training datasets.
 
 Sampling seeds do not establish control of all training randomness. The current
 training validation AP/AUROC functions retain the historical tied-score behavior;
