@@ -43,5 +43,15 @@ jobs:
     - name: Run tests
       shell: bash -l {0}
       run: |
+        if [[ "${{ inputs.test-script }}" == *run_cli_tests.sh* ]]; then
+          printf 'CLI_DIAG_SHELL: bash=%s, flags=%s, shell_level=%s\n' "$BASH_VERSION" "$-" "$SHLVL"
+          printf 'CLI_DIAG_LOGIN_SHELL: '
+          if shopt -q login_shell; then printf 'yes\n'; else printf 'no\n'; fi
+          set -o
+          printf 'CLI_DIAG_EXISTING_TRAPS:\n'
+          trap -p
+          PS4='+ CLI_DIAG_TRACE ${BASH_SOURCE[0]:-shell}:${LINENO}: '
+          set -x
+        fi
         cd tests
         . ./${{ inputs.test-script }}
