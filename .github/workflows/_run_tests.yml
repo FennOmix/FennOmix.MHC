@@ -41,7 +41,7 @@ jobs:
         cd misc
         . ./${{ inputs.install-script }}
     - name: Run tests
-      shell: bash -l {0}
+      shell: bash
       run: |
         if [[ "${{ inputs.test-script }}" == *run_cli_tests.sh* ]]; then
           printf 'CLI_DIAG_SHELL: bash=%s, flags=%s, shell_level=%s\n' "$BASH_VERSION" "$-" "$SHLVL"
@@ -54,4 +54,4 @@ jobs:
           set -x
         fi
         cd tests
-        . ./${{ inputs.test-script }}
+        bash -eo pipefail ./${{ inputs.test-script }}
