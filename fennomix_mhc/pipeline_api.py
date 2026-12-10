@@ -13,6 +13,12 @@ import tqdm
 from alphabase.protein.fasta import load_fasta_list_as_protein_df
 from peptdeep.utils import _get_delimiter, set_logger
 
+from fennomix_mhc.binding_classifier import (
+    predict_binding_classifier as _predict_binding_classifier,
+)
+from fennomix_mhc.binding_classifier import (
+    train_binding_classifier as _train_binding_classifier,
+)
 from fennomix_mhc.constants._const import (
     BACKGROUND_FASTA_PATH,
     D_MODEL,
@@ -41,10 +47,6 @@ from fennomix_mhc.mhc_binding_model import (
     embed_hla_esm_list,
     embed_peptides,
 )
-from fennomix_mhc.binding_classifier import (
-    predict_binding_classifier as _predict_binding_classifier,
-    train_binding_classifier as _train_binding_classifier,
-)
 from fennomix_mhc.mhc_binding_retriever import MHCBindingRetriever
 from fennomix_mhc.mhc_utils import NonSpecificDigest
 
@@ -52,7 +54,7 @@ from fennomix_mhc.mhc_utils import NonSpecificDigest
 class PretrainedModels:
     """Container for pretrained models used in the pipeline.
 
-    This class lazily downloads required model weights and provides convenience
+    This class resolves pinned model assets and provides convenience
     methods for embedding proteins/peptides and predicting peptide-MHC interactions.
 
     Attributes:
@@ -77,15 +79,18 @@ class PretrainedModels:
 
         Raises:
             RuntimeError: If model download fails.
+            FileNotFoundError: If offline assets or the user background are missing.
+            ValueError: If a managed asset fails its integrity check.
         """
         self.device = _set_device(device)
         self._use_pseudo = use_pseudo
-        _download_pretrained_models(required_keys=[
-            PEPTIDE_MODEL_PSEUDO_KEY if use_pseudo else PEPTIDE_MODEL_KEY,
-            MHC_MODEL_PSEUDO_KEY if use_pseudo else MHC_MODEL_KEY,
-            MHC_EMBEDDING_PSEUDO_KEY if use_pseudo else MHC_EMBEDDING_KEY,
-            "background_fasta",
-        ])
+        _download_pretrained_models(
+            required_keys=[
+                PEPTIDE_MODEL_PSEUDO_KEY if use_pseudo else PEPTIDE_MODEL_KEY,
+                MHC_MODEL_PSEUDO_KEY if use_pseudo else MHC_MODEL_KEY,
+                MHC_EMBEDDING_PSEUDO_KEY if use_pseudo else MHC_EMBEDDING_KEY,
+            ]
+        )
         self.hla_encoder = (
             self._load_mhc_model_pseudo() if use_pseudo else self._load_mhc_model()
         )
@@ -98,14 +103,24 @@ class PretrainedModels:
         self.pept_encoder.eval()
 
         if not use_pseudo:
+            from .model_assets import ensure_esm2_cache
+
+            ensure_esm2_cache()
             self.esm2_model, self.esm2_alphabet = esm.pretrained.esm2_t12_35M_UR50D()
             self.esm2_model.to(self.device)
             self.esm2_model.eval()
             self.batch_converter = self.esm2_alphabet.get_batch_converter()
 
-        self.background_protein_df = load_fasta_list_as_protein_df(
-            [BACKGROUND_FASTA_PATH]
+        background_path = os.environ.get(
+            "FENNOMIX_MHC_BACKGROUND_FASTA", BACKGROUND_FASTA_PATH
         )
+        if not os.path.isfile(background_path):
+            raise FileNotFoundError(
+                "PretrainedModels requires a user-supplied reference background FASTA "
+                "for legacy rank/retrieval workflows. Set FENNOMIX_MHC_BACKGROUND_FASTA "
+                "or provide background.fasta in the model cache. It is not one of the four release assets."
+            )
+        self.background_protein_df = load_fasta_list_as_protein_df([background_path])
         self.hla_df, self.hla_embeddings = _load_hla_embedding_pkl(
             MHC_EMBEDDING_PSEUDO_PATH if use_pseudo else MHC_EMBEDDING_PATH
         )
@@ -1101,11 +1116,14 @@ def train_binding_classifier(
     learning_rate: float | None = None,
     encoder_learning_rate: float | None = None,
 ) -> dict:
-    """Train a frozen-encoder supervised binding classifier.
+    """Train a supervised head with frozen encoders by default.
 
-    The classifier reuses the pretrained FennOmix peptide embeddings and builtin HLA
-    embedding library, then trains a lightweight MLP on top of pairwise features
-    derived from those frozen embeddings.
+    By default only the MLP head is optimized using pretrained peptide features
+    and a fixed HLA library. The fine_tune_peptide_encoder, fine_tune_flank_encoder
+    (with a separate flank encoder), and fine_tune_hla_encoder flags optionally
+    unfreeze their respective modules. HLA fine-tuning trains the downstream HLA
+    encoder on frozen ESM features; ESM itself is not fine-tuned. These choices do
+    not change the default fixed-library prediction workflow.
 
     Args:
         dataset_path: CSV file containing pairwise labels with peptide/HLA columns.
@@ -1308,24 +1326,27 @@ def _set_device(device: str) -> str:
 
 
 def _download_pretrained_models(
-    base_url: str = None, model_dir: str = FENNOMIXMHC_MODEL_DIR,
-    *, required_keys=None, offline=None,
+    base_url: str = None,
+    model_dir: str = FENNOMIXMHC_MODEL_DIR,
+    *,
+    required_keys=None,
+    offline=None,
+    model_version=None,
 ):
     """Resolve assets with normal TLS, pinned known hashes and offline support.
 
-    With no key selection, retain the historical complete asset group. Normal
-    model construction requests only the original or pseudo group it needs.
+    The formal default is the four pinned release assets, not legacy auxiliary
+    resources. An explicit key selection preserves original/pseudo loading paths.
     """
-    from .model_assets import ensure_assets
+    from .model_assets import download_release_models, ensure_assets, release_base_url
 
-    keys = required_keys if required_keys is not None else [
-        PEPTIDE_MODEL_KEY, MHC_MODEL_KEY, MHC_EMBEDDING_KEY,
-        PEPTIDE_MODEL_PSEUDO_KEY, MHC_MODEL_PSEUDO_KEY,
-        MHC_EMBEDDING_PSEUDO_KEY, "background_fasta",
-    ]
+    if required_keys is None:
+        return download_release_models(model_dir, model_version, base_url, offline)
     return ensure_assets(
-        model_dir, [global_settings[key] for key in keys],
-        base_url or global_settings["download_url"], offline=offline,
+        model_dir,
+        [global_settings[key] for key in required_keys],
+        release_base_url(model_version, base_url),
+        offline=offline,
     )
 
 

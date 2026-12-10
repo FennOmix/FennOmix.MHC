@@ -75,17 +75,25 @@ def search_weights(
     aligned_test["prob_left"] = test_left[prob_column].astype(float).values
     aligned_test["prob_right"] = test_right[prob_column].astype(float).values
 
-    val_keep_mask = np.isfinite(aligned_val["prob_left"]) & np.isfinite(aligned_val["prob_right"])
-    test_keep_mask = np.isfinite(aligned_test["prob_left"]) & np.isfinite(aligned_test["prob_right"])
+    val_keep_mask = np.isfinite(aligned_val["prob_left"]) & np.isfinite(
+        aligned_val["prob_right"]
+    )
+    test_keep_mask = np.isfinite(aligned_test["prob_left"]) & np.isfinite(
+        aligned_test["prob_right"]
+    )
     val_dropped = int((~val_keep_mask).sum())
     test_dropped = int((~test_keep_mask).sum())
     aligned_val = aligned_val.loc[val_keep_mask].reset_index(drop=True)
     aligned_test = aligned_test.loc[test_keep_mask].reset_index(drop=True)
 
     if aligned_val.empty:
-        raise ValueError("No overlapping validation rows have finite predictions in both model files.")
+        raise ValueError(
+            "No overlapping validation rows have finite predictions in both model files."
+        )
     if aligned_test.empty:
-        raise ValueError("No overlapping test rows have finite predictions in both model files.")
+        raise ValueError(
+            "No overlapping test rows have finite predictions in both model files."
+        )
 
     search_rows: list[dict[str, float]] = []
     best: dict[str, float] | None = None
@@ -161,10 +169,14 @@ def search_weights(
         "test_median_auroc": float(test_per_allele["auroc"].median()),
     }
 
-    search_df = pd.DataFrame(search_rows).sort_values(
-        [f"val_median_{primary_metric}", "val_median_auroc", "val_median_ap"],
-        ascending=False,
-    ).reset_index(drop=True)
+    search_df = (
+        pd.DataFrame(search_rows)
+        .sort_values(
+            [f"val_median_{primary_metric}", "val_median_auroc", "val_median_ap"],
+            ascending=False,
+        )
+        .reset_index(drop=True)
+    )
     search_df.to_csv(out_dir / "validation_weight_search.csv", index=False)
     test_per_allele.to_csv(out_dir / "test_per_allele_metrics.csv", index=False)
     test_df.to_csv(out_dir / "test_ensemble_predictions.csv", index=False)
@@ -201,7 +213,9 @@ def main() -> None:
     test_left = pd.read_csv(args.test_left_csv)
     test_right = pd.read_csv(args.test_right_csv)
 
-    identity_columns = [col.strip() for col in args.identity_columns.split(",") if col.strip()]
+    identity_columns = [
+        col.strip() for col in args.identity_columns.split(",") if col.strip()
+    ]
     search_weights(
         val_left=val_left,
         val_right=val_right,

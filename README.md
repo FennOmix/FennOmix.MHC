@@ -8,17 +8,24 @@ full API details and tutorials.
 
 ## Installation
 
-Install the latest release from PyPI:
+This candidate supports Python **3.10 or 3.11** (`>=3.10,<3.12`); the clean
+CPU acceptance environment uses Python 3.11. Python 3.12 is not supported.
+For this candidate use the supplied wheel, not the older PyPI/default-main build:
 
 ```bash
-pip install fennomix-mhc
+python -m pip install ./fennomix_mhc-0.1.0rc1-py3-none-any.whl
 ```
 
-Or install the development version directly from GitHub:
+After the candidate branch has been approved and pushed, source installation is:
 
 ```bash
-pip install git+https://github.com/FennOmix/FennOmix.MHC.git
+python -m pip install 'git+https://github.com/FennOmix/FennOmix.MHC.git@release/fennomix-mhc-submission-2026-12'
 ```
+
+The branch and `v0.1.0-rc1` Release are **not yet published**. Use local artifacts
+until authorized publication. A tested CPU profile is in
+`requirements/constraints-cpu-py311.txt`; see
+`PROFESSOR_INSTALL_AND_SMOKE_TEST.md` for fixed-commit installation and verification.
 
 ## Command line interface
 
@@ -109,8 +116,30 @@ The recommended accuracy checkpoint SHA256 is
 The independent historical speed checkpoint SHA256 is
 `089c7a1d65a0c5832bb44d1a1d4b69dfccec0c07709203130abfeb19fd619722`.
 Do not substitute one for the other when reproducing the archived experiments.
-Versioned model hosting is pending author approval; this candidate does not upload
-weights or invent a new classifier download URL.
+The four formal models will use GitHub Releases at a fixed proposed tag:
+
+```bash
+# PENDING PUBLICATION: this remote command cannot succeed until assets are uploaded.
+fennomix-mhc download-models --model-version v0.1.0-rc1 --model-dir ./model_cache
+# Available now when the author supplies the four verified files locally:
+fennomix-mhc download-models --model-dir ./model_cache --offline
+```
+
+The URL pattern is `https://github.com/FennOmix/FennOmix.MHC/releases/download/<TAG>/<ASSET>`.
+`FENNOMIX_MHC_MODEL_VERSION` selects a fixed tag; `FENNOMIX_MHC_RELEASE_BASE_URL`
+or the downloader's `base_url` can select a trusted HTTPS mirror. The packaged
+hashes still apply; `latest` is rejected. This preflight creates no remote Release.
+The managed cache's `binding_classifier.pt` is pinned to the best model; custom
+trained classifiers must use an explicit path outside that reserved cache filename.
+
+ESM2 remains an upstream `fair-esm` dependency with separately pinned tested cache
+bytes; it is not rehosted in our Release. `PretrainedModels` additionally needs a
+user-supplied calibration/background FASTA. Set `FENNOMIX_MHC_BACKGROUND_FASTA` or
+provide `background.fasta` in the cache. No unknown-hash legacy resource is downloaded
+automatically. `examples/smoke_background.fasta` is synthetic and only for installation
+smoke testing, not reproduction of paper ranks or biological thresholds. Optional
+pseudo-sequence assets are local-only until separately verified and approved.
+See `docs/model_distribution.md` for dependencies and upstream notices.
 
 ### Tests and Compatibility Boundaries
 
@@ -123,7 +152,7 @@ python -m build
 Default tests are offline CPU unit tests; historical model/CUDA tests require
 `--run-model-tests` and the documented external assets. Use `fair-esm`, **not** the
 separate `esm` (ESM3) distribution, which shares the import namespace and can break
-ESM2 loading. The candidate keeps the historical development version until release
+ESM2 loading. Version `0.1.0rc1` and tag `v0.1.0-rc1` are local candidates awaiting
 approval; version alone does not identify a candidate commit. The legacy `stable`
 extra is not a validated cross-platform lock.
 

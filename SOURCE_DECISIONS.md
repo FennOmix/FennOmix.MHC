@@ -25,3 +25,21 @@ optional pseudo-sequence encoder asset group. Those assets are not revalidated h
 
 The hand-written validation AP/AUROC tie behavior remains a known historical risk;
 it is documented, not silently changed under this engineering-only authorization.
+
+## Phase 2.5 engineering closure
+
+The four pinned scientific files are unchanged; the proposed fixed Release tag is
+v0.1.0-rc1, pending author approval and not remotely created. The fourth asset is
+the verified best classifier, never the independent historical speed checkpoint.
+Installed dependencies are tested in a separate Python 3.11 venv without inherited
+site-packages. The CPU profile explicitly constrains pyarrow for NumPy 1.26.
+
+Model/cache checks execute before managed-file deserialization. Offline behavior
+also covers ESM2's separate upstream cache. Unknown-hash legacy background and
+pseudo-sequence assets are user-supplied local resources, not automatic downloads.
+The public example background is synthetic, not a scientific calibration reference.
+
+Formatting and import-order fixes support the full pre-commit suite. The classifier
+lookup explicitly spells zip(strict=False), equivalent to its historical default;
+the unused preparation assignment is retained. No training/scoring formulas,
+architecture, normalization, thresholds, HLA library rows or paper results change.

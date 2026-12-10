@@ -5,7 +5,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from fennomix_mhc.binding_classifier import normalize_allele_name, stratified_train_val_split
+from fennomix_mhc.binding_classifier import (
+    normalize_allele_name,
+    stratified_train_val_split,
+)
 
 
 def build_valid_mask(
@@ -30,9 +33,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Export the same stratified train/validation split used by binding_classifier training."
     )
-    parser.add_argument("--dataset-path", required=True, help="Input CSV used for classifier training.")
-    parser.add_argument("--out-val-csv", required=True, help="Output CSV for the validation split.")
-    parser.add_argument("--out-train-csv", default=None, help="Optional output CSV for the train split.")
+    parser.add_argument(
+        "--dataset-path", required=True, help="Input CSV used for classifier training."
+    )
+    parser.add_argument(
+        "--out-val-csv", required=True, help="Output CSV for the validation split."
+    )
+    parser.add_argument(
+        "--out-train-csv", default=None, help="Optional output CSV for the train split."
+    )
     parser.add_argument("--peptide-column", default="pep")
     parser.add_argument("--allele-column", default="mhc")
     parser.add_argument("--label-column", default="label")
@@ -57,11 +66,20 @@ def main() -> None:
         min_peptide_length=args.min_peptide_length,
         max_peptide_length=args.max_peptide_length,
     )
-    filtered = df.loc[valid_mask].copy().reset_index(drop=False).rename(columns={"index": "source_row_index"})
+    filtered = (
+        df.loc[valid_mask]
+        .copy()
+        .reset_index(drop=False)
+        .rename(columns={"index": "source_row_index"})
+    )
     if filtered.empty:
         raise ValueError("No valid rows remained after filtering.")
 
-    labels = pd.to_numeric(filtered[args.label_column], errors="raise").astype("float32").to_numpy()
+    labels = (
+        pd.to_numeric(filtered[args.label_column], errors="raise")
+        .astype("float32")
+        .to_numpy()
+    )
     train_idx, val_idx = stratified_train_val_split(
         labels,
         validation_fraction=args.validation_fraction,

@@ -14,7 +14,11 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from benchmark_utils import collect_environment, synchronize_device, write_json  # noqa: E402
+from benchmark_utils import (  # noqa: E402
+    collect_environment,
+    synchronize_device,
+    write_json,
+)
 
 
 def run_once(
@@ -95,7 +99,9 @@ def summarize_runs(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Benchmark FennOmix classifier inference speed.")
+    parser = argparse.ArgumentParser(
+        description="Benchmark FennOmix classifier inference speed."
+    )
     parser.add_argument("--dataset-csv", required=True)
     parser.add_argument("--checkpoint-path", required=True)
     parser.add_argument("--out-dir", required=True)
@@ -117,8 +123,12 @@ def main() -> None:
     dataset_df = pd.read_csv(dataset_csv)
     environment = collect_environment(args.device)
     environment["dataset_rows"] = int(len(dataset_df))
-    environment["dataset_unique_alleles"] = int(dataset_df["mhc"].nunique()) if "mhc" in dataset_df.columns else None
-    environment["dataset_unique_peptides"] = int(dataset_df["pep"].nunique()) if "pep" in dataset_df.columns else None
+    environment["dataset_unique_alleles"] = (
+        int(dataset_df["mhc"].nunique()) if "mhc" in dataset_df.columns else None
+    )
+    environment["dataset_unique_peptides"] = (
+        int(dataset_df["pep"].nunique()) if "pep" in dataset_df.columns else None
+    )
 
     for warmup_idx in range(args.warmup_runs):
         warmup_out = out_dir / f"warmup_run_{warmup_idx + 1:02d}.csv"

@@ -45,7 +45,9 @@ def main() -> None:
 
     df = pd.read_csv(args.train_pool_csv).copy()
     df[args.allele_column] = df[args.allele_column].map(normalize_allele_name)
-    df[args.label_column] = pd.to_numeric(df[args.label_column], errors="raise").astype(int)
+    df[args.label_column] = pd.to_numeric(df[args.label_column], errors="raise").astype(
+        int
+    )
 
     supported = _load_supported_alleles(
         use_pseudo=args.use_pseudo,
@@ -94,11 +96,19 @@ def main() -> None:
                 "negative_multiplier": args.negative_multiplier,
                 "retained_alleles": int(len(sampled)),
                 "total_rows_if_sampled": int(sampled["sampled_total_rows"].sum()),
-                "mean_sampled_positive_rows": float(sampled["sampled_positive_rows"].mean()),
-                "mean_sampled_negative_rows": float(sampled["sampled_negative_rows"].mean()),
+                "mean_sampled_positive_rows": float(
+                    sampled["sampled_positive_rows"].mean()
+                ),
+                "mean_sampled_negative_rows": float(
+                    sampled["sampled_negative_rows"].mean()
+                ),
                 "mean_sampled_total_rows": float(sampled["sampled_total_rows"].mean()),
-                "alleles_capped_by_positive_limit": int((sampled["positive_rows"] >= n_pos).sum()),
-                "alleles_with_positive_shortage": int((sampled["positive_rows"] < n_pos).sum()),
+                "alleles_capped_by_positive_limit": int(
+                    (sampled["positive_rows"] >= n_pos).sum()
+                ),
+                "alleles_with_positive_shortage": int(
+                    (sampled["positive_rows"] < n_pos).sum()
+                ),
                 "alleles_with_negative_shortage": int(
                     (
                         sampled["negative_rows"]

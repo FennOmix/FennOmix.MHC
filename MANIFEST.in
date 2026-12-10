@@ -4,7 +4,9 @@ include README.md
 include SOURCE_DECISIONS.md
 recursive-include requirements *.txt
 recursive-include research *.py *.sh *.md *.csv
-recursive-include examples *.py
+recursive-include examples *.py *.csv *.fasta *.json
+recursive-include docs *.md *.rst
+include PROFESSOR_INSTALL_AND_SMOKE_TEST.md
 recursive-include tests *.py *.ini *.tsv *.fasta
 recursive-exclude fennomix_mhc/logs *
 global-exclude *.pyc *.pt *.pth *.pkl *.ckpt *.safetensors

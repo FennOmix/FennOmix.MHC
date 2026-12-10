@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pandas as pd
 
-
 RUN_DIR_PATTERN = re.compile(
     r"^(?P<curve>pretrained|scratch)_n(?P<target_pos>\d+)_seed(?P<seed>\d+)$"
 )
@@ -69,8 +68,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Summarize balanced learning-curve experiment runs."
     )
-    parser.add_argument("--run-root", required=True, help="Directory containing balanced run subdirectories.")
-    parser.add_argument("--out-dir", required=True, help="Directory for summary outputs.")
+    parser.add_argument(
+        "--run-root",
+        required=True,
+        help="Directory containing balanced run subdirectories.",
+    )
+    parser.add_argument(
+        "--out-dir", required=True, help="Directory for summary outputs."
+    )
     args = parser.parse_args()
 
     run_root = Path(args.run_root)
@@ -86,11 +91,15 @@ def main() -> None:
             rows.append(payload)
 
     if not rows:
-        raise ValueError(f"No completed balanced learning-curve runs were found under: {run_root}")
+        raise ValueError(
+            f"No completed balanced learning-curve runs were found under: {run_root}"
+        )
 
-    raw_df = pd.DataFrame(rows).sort_values(
-        ["target_positives_per_allele", "curve", "seed"], kind="stable"
-    ).reset_index(drop=True)
+    raw_df = (
+        pd.DataFrame(rows)
+        .sort_values(["target_positives_per_allele", "curve", "seed"], kind="stable")
+        .reset_index(drop=True)
+    )
     agg_df = _aggregate(raw_df)
 
     plot_df = agg_df[
@@ -120,7 +129,9 @@ def main() -> None:
         "run_root": str(run_root),
         "num_runs": int(len(raw_df)),
         "curves": sorted(raw_df["curve"].unique().tolist()),
-        "target_positives_per_allele": sorted(raw_df["target_positives_per_allele"].unique().tolist()),
+        "target_positives_per_allele": sorted(
+            raw_df["target_positives_per_allele"].unique().tolist()
+        ),
         "raw_csv": str(raw_csv),
         "aggregate_csv": str(agg_csv),
         "plot_ready_csv": str(plot_csv),

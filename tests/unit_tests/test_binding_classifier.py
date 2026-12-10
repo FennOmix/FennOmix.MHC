@@ -68,7 +68,13 @@ def test_load_binding_dataframe_with_flanks(tmp_path):
 
     df = load_binding_dataframe(csv_path, use_flanks=True)
 
-    assert list(df.columns) == ["sequence", "allele", "label", "left_flank", "right_flank"]
+    assert list(df.columns) == [
+        "sequence",
+        "allele",
+        "label",
+        "left_flank",
+        "right_flank",
+    ]
     assert df["left_flank"].tolist() == ["AA", ""]
     assert df["right_flank"].tolist() == ["CC", "GG"]
 
@@ -107,7 +113,9 @@ def test_pair_classifier_feature_shape_with_flanks():
     )
 
     assert features.shape == (1, 16)
-    np.testing.assert_allclose(features[0, -6:].numpy(), np.array([0.5, 0.5, 0.0, 1.0, 0.25, 0.75]))
+    np.testing.assert_allclose(
+        features[0, -6:].numpy(), np.array([0.5, 0.5, 0.0, 1.0, 0.25, 0.75])
+    )
 
 
 def test_merge_hla_libraries_prefers_custom_rows():
@@ -196,7 +204,7 @@ def test_train_binding_classifier_with_mocked_embeddings(tmp_path, monkeypatch):
     assert summary["init_peptide_encoder_from_pretrained"] is True
     assert summary["init_flank_encoder_from_pretrained"] is True
 
-    with open(out_dir / "binding_classifier_metrics.json", "r", encoding="utf-8") as handle:
+    with open(out_dir / "binding_classifier_metrics.json", encoding="utf-8") as handle:
         payload = json.load(handle)
     assert payload["hidden_dims"] == [8]
     assert payload["init_peptide_encoder_from_pretrained"] is True
@@ -206,9 +214,9 @@ def test_train_binding_classifier_with_mocked_embeddings(tmp_path, monkeypatch):
 def test_predict_binding_classifier_with_mocked_assets(tmp_path, monkeypatch):
     class DummyClassifier(torch.nn.Module):
         def forward(self, hla_embeddings, peptide_embeddings):
-            return torch.sum(hla_embeddings * peptide_embeddings, dim=-1) - torch.linalg.vector_norm(
-                hla_embeddings - peptide_embeddings, dim=-1
-            )
+            return torch.sum(
+                hla_embeddings * peptide_embeddings, dim=-1
+            ) - torch.linalg.vector_norm(hla_embeddings - peptide_embeddings, dim=-1)
 
     hla_df = pd.DataFrame({"allele": ["A02_01", "B07_02"]})
     hla_embeddings = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float32)
@@ -234,7 +242,12 @@ def test_predict_binding_classifier_with_mocked_assets(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(
         "fennomix_mhc.binding_classifier._embed_unique_peptides",
-        lambda peptide_encoder, peptides, embedding_dim, batch_size, device, verbose=False: np.stack(
+        lambda peptide_encoder,
+        peptides,
+        embedding_dim,
+        batch_size,
+        device,
+        verbose=False: np.stack(
             [peptide_embedding_map[peptide] for peptide in peptides],
             axis=0,
         ).astype(np.float32),

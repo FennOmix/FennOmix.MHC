@@ -16,17 +16,20 @@ WORKSPACE_ROOT = REPO_ROOT.parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from benchmark_utils import collect_environment, synchronize_device, write_json  # noqa: E402
+from benchmark_utils import (  # noqa: E402
+    collect_environment,
+    synchronize_device,
+    write_json,
+)
 
 
-def resolve_checkpoints(munis_root: Path, use_flanks: bool, checkpoint: str | None) -> list[str]:
+def resolve_checkpoints(
+    munis_root: Path, use_flanks: bool, checkpoint: str | None
+) -> list[str]:
     if checkpoint:
         return [checkpoint]
     subdir = "flanks" if use_flanks else "no-flanks"
-    return [
-        str(munis_root / "models" / subdir / f"model{i}.ckpt")
-        for i in range(1, 6)
-    ]
+    return [str(munis_root / "models" / subdir / f"model{i}.ckpt") for i in range(1, 6)]
 
 
 def run_once(
@@ -143,8 +146,12 @@ def main() -> None:
     parser.add_argument("--warmup-runs", type=int, default=0)
     parser.add_argument("--timed-runs", type=int, default=1)
     parser.add_argument("--munis-root", default=str(WORKSPACE_ROOT / "ref" / "munis"))
-    parser.add_argument("--cache-dir", default=str(WORKSPACE_ROOT / "ref" / "munis" / "cache"))
-    parser.add_argument("--use-flanks", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument(
+        "--cache-dir", default=str(WORKSPACE_ROOT / "ref" / "munis" / "cache")
+    )
+    parser.add_argument(
+        "--use-flanks", action=argparse.BooleanOptionalAction, default=True
+    )
     parser.add_argument("--checkpoint", default=None)
     args = parser.parse_args()
 
@@ -158,8 +165,12 @@ def main() -> None:
     dataset_df = pd.read_csv(dataset_csv)
     environment = collect_environment(args.device)
     environment["dataset_rows"] = int(len(dataset_df))
-    environment["dataset_unique_alleles"] = int(dataset_df["mhc"].nunique()) if "mhc" in dataset_df.columns else None
-    environment["dataset_unique_peptides"] = int(dataset_df["pep"].nunique()) if "pep" in dataset_df.columns else None
+    environment["dataset_unique_alleles"] = (
+        int(dataset_df["mhc"].nunique()) if "mhc" in dataset_df.columns else None
+    )
+    environment["dataset_unique_peptides"] = (
+        int(dataset_df["pep"].nunique()) if "pep" in dataset_df.columns else None
+    )
     environment["munis_root"] = str(munis_root.resolve())
 
     for warmup_idx in range(args.warmup_runs):

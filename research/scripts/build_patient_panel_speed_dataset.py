@@ -12,7 +12,6 @@ from pathlib import Path
 import pandas as pd
 from Bio import SeqIO
 
-
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WORKSPACE_ROOT = REPO_ROOT.parent
 if str(REPO_ROOT) not in sys.path:
@@ -20,7 +19,6 @@ if str(REPO_ROOT) not in sys.path:
 
 from fennomix_mhc.binding_classifier import normalize_allele_name  # noqa: E402
 from fennomix_mhc.constants._const import MHC_EMBEDDING_PATH  # noqa: E402
-
 
 CANONICAL_AA = set("ACDEFGHIKLMNPQRSTVWY")
 
@@ -37,14 +35,18 @@ def load_munis_supported_alleles(munis_root: Path) -> set[str]:
             "Expected either `<munis-root>/munis/seqs.py` or `<munis-root>/seqs.py`."
         )
 
-    spec = importlib.util.spec_from_file_location("munis_seqs_for_speed_benchmark", seqs_path)
+    spec = importlib.util.spec_from_file_location(
+        "munis_seqs_for_speed_benchmark", seqs_path
+    )
     if spec is None or spec.loader is None:
-        raise ImportError(f"Failed to load MUNIS sequence definitions from `{seqs_path}`.")
+        raise ImportError(
+            f"Failed to load MUNIS sequence definitions from `{seqs_path}`."
+        )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    sequences = getattr(module, "SEQUENCES")
+    sequences = module.SEQUENCES
 
-    return {normalize_allele_name(allele) for allele in sequences.keys()}
+    return {normalize_allele_name(allele) for allele in sequences.keys()}  # noqa: SIM118 - retain mapping interface
 
 
 def load_fennomix_supported_alleles() -> set[str]:
@@ -167,8 +169,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Build a patient-panel speed benchmark dataset from a FASTA file using tryptic digestion."
     )
-    parser.add_argument("--fasta", required=True, help="Input protein FASTA for one subject.")
-    parser.add_argument("--out-csv", required=True, help="Output CSV with peptide/HLA pairs.")
+    parser.add_argument(
+        "--fasta", required=True, help="Input protein FASTA for one subject."
+    )
+    parser.add_argument(
+        "--out-csv", required=True, help="Output CSV with peptide/HLA pairs."
+    )
     parser.add_argument("--out-meta-json", required=True, help="Output metadata JSON.")
     parser.add_argument("--munis-root", default=str(WORKSPACE_ROOT / "ref" / "munis"))
     parser.add_argument("--seed", type=int, default=42)
@@ -200,7 +206,9 @@ def main() -> None:
 
     peptides_before_sampling = len(peptide_df)
     if args.max_peptides is not None and len(peptide_df) > args.max_peptides:
-        peptide_df = peptide_df.sample(n=args.max_peptides, random_state=args.seed).reset_index(drop=True)
+        peptide_df = peptide_df.sample(
+            n=args.max_peptides, random_state=args.seed
+        ).reset_index(drop=True)
 
     munis_supported = load_munis_supported_alleles(munis_root)
     fennomix_supported = load_fennomix_supported_alleles()
@@ -209,17 +217,21 @@ def main() -> None:
 
     canonical_panel = [denormalize_hla_name(allele) for allele in patient_panel]
 
-    pair_df = peptide_df.assign(_tmp=1).merge(
-        pd.DataFrame(
-            {
-                "mhc": canonical_panel,
-                "normalized_mhc": patient_panel,
-                "_tmp": 1,
-            }
-        ),
-        on="_tmp",
-        how="inner",
-    ).drop(columns="_tmp")
+    pair_df = (
+        peptide_df.assign(_tmp=1)
+        .merge(
+            pd.DataFrame(
+                {
+                    "mhc": canonical_panel,
+                    "normalized_mhc": patient_panel,
+                    "_tmp": 1,
+                }
+            ),
+            on="_tmp",
+            how="inner",
+        )
+        .drop(columns="_tmp")
+    )
     pair_df = pair_df[
         ["mhc", "normalized_mhc", "pep", "left", "right", "prot", "start", "end"]
     ].reset_index(drop=True)

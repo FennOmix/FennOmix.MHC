@@ -9,6 +9,10 @@
 *.pkl
 *.safetensors
 foundation_model/
+release_staging/
+model_cache/
+smoke_output/
+clean_env/
 Datasets/
 datasets/
 run_cls_*/

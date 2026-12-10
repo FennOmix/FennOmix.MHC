@@ -1,6 +1,6 @@
 
 # FennOmix.MHC Documentation
-![Versions](https://img.shields.io/badge/python-3.10_%7C_3.11_%7C_3.12-brightgreen)
+![Versions](https://img.shields.io/badge/python-3.10_%7C_3.11-brightgreen)
 ![License](https://img.shields.io/badge/License-Apache-brightgreen)
 ![Docs](https://readthedocs.org/projects/fennomixmhc/badge/?version=latest)
 ![Github](https://img.shields.io/github/stars/fennomix/fennomix.mhc?style=social)
@@ -23,17 +23,23 @@ api_docs
 
 ## Installation
 
-Install the latest release from PyPI:
+Use Python 3.10 or 3.11 (`>=3.10,<3.12`); Python 3.12 is not supported.
+Install the author-supplied candidate wheel:
 
 ```bash
-pip install fennomix-mhc
+python -m pip install ./fennomix_mhc-0.1.0rc1-py3-none-any.whl
 ```
 
-Or install the development version directly from GitHub:
+After author-approved branch publication, source installation is:
 
 ```bash
-pip install git+https://github.com/FennOmix/FennOmix.MHC.git
+python -m pip install 'git+https://github.com/FennOmix/FennOmix.MHC.git@release/fennomix-mhc-submission-2026-12'
 ```
+
+The branch and fixed model Release are not yet published. The repository's
+`PROFESSOR_INSTALL_AND_SMOKE_TEST.md` gives local and post-publication instructions.
+See [model distribution](model_distribution.md) for the four pinned assets, ESM2,
+offline mode, background input and trusted-pickle boundaries.
 
 ## Command line interface
 

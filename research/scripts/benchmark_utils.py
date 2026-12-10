@@ -56,7 +56,9 @@ def collect_environment(device: str) -> dict[str, Any]:
             timeout=10,
         )
         if result.returncode == 0:
-            env["nvidia_smi"] = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+            env["nvidia_smi"] = [
+                line.strip() for line in result.stdout.splitlines() if line.strip()
+            ]
         elif result.stderr:
             env["nvidia_smi_error"] = result.stderr.strip()
     except Exception as exc:  # pragma: no cover - best effort

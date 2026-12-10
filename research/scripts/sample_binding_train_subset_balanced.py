@@ -48,7 +48,9 @@ def main() -> None:
     n_pos = args.positives_per_allele
     df = pd.read_csv(args.train_pool_csv).copy()
     df[args.allele_column] = df[args.allele_column].map(normalize_allele_name)
-    df[args.label_column] = pd.to_numeric(df[args.label_column], errors="raise").astype(int)
+    df[args.label_column] = pd.to_numeric(df[args.label_column], errors="raise").astype(
+        int
+    )
 
     supported = _load_supported_alleles(
         use_pseudo=args.use_pseudo,
@@ -72,11 +74,15 @@ def main() -> None:
         (counts["positive_rows"] > 0) & (counts["negative_rows"] > 0)
     ].copy()
     if retained.empty:
-        raise ValueError("No supported alleles have both positive and negative examples.")
+        raise ValueError(
+            "No supported alleles have both positive and negative examples."
+        )
 
     if args.retained_alleles_csv:
         fixed_retained = set(
-            pd.read_csv(args.retained_alleles_csv)["allele"].astype(str).map(normalize_allele_name)
+            pd.read_csv(args.retained_alleles_csv)["allele"]
+            .astype(str)
+            .map(normalize_allele_name)
         )
         retained = retained[retained[args.allele_column].isin(fixed_retained)].copy()
         if retained.empty:
@@ -110,9 +116,9 @@ def main() -> None:
     if args.out_retained_alleles_csv:
         out_retained = Path(args.out_retained_alleles_csv)
         out_retained.parent.mkdir(parents=True, exist_ok=True)
-        retained[[args.allele_column]].rename(columns={args.allele_column: "allele"}).to_csv(
-            out_retained, index=False
-        )
+        retained[[args.allele_column]].rename(
+            columns={args.allele_column: "allele"}
+        ).to_csv(out_retained, index=False)
 
     payload = {
         "train_pool_csv": str(Path(args.train_pool_csv)),

@@ -1,4 +1,4 @@
-"""Supervised binding classifier built on frozen FennOmix-MHC embeddings."""
+"""Supervised classifier with frozen or optionally fine-tuned FennOmix-MHC encoders."""
 
 from __future__ import annotations
 
@@ -21,10 +21,11 @@ from torch.utils.data import DataLoader, Dataset
 
 from fennomix_mhc.constants._const import (
     D_MODEL,
-    MHC_MODEL_PATH,
-    MHC_MODEL_PSEUDO_PATH,
+    FENNOMIXMHC_MODEL_DIR,
     MHC_EMBEDDING_PATH,
     MHC_EMBEDDING_PSEUDO_PATH,
+    MHC_MODEL_PATH,
+    MHC_MODEL_PSEUDO_PATH,
     PEPTIDE_MODEL_PATH,
     PEPTIDE_MODEL_PSEUDO_PATH,
     global_settings,
@@ -155,7 +156,9 @@ def stratified_train_val_split(
         val_parts.append(idx[:n_val])
         train_parts.append(idx[n_val:])
 
-    train_idx = np.concatenate(train_parts) if train_parts else np.array([], dtype=np.int64)
+    train_idx = (
+        np.concatenate(train_parts) if train_parts else np.array([], dtype=np.int64)
+    )
     val_idx = np.concatenate(val_parts) if val_parts else np.array([], dtype=np.int64)
     return train_idx, val_idx
 
@@ -170,8 +173,12 @@ def _load_classifier_assets(
 
     device = _resolve_device(device)
     peptide_model_path = PEPTIDE_MODEL_PSEUDO_PATH if use_pseudo else PEPTIDE_MODEL_PATH
-    hla_embedding_path = (
-        MHC_EMBEDDING_PSEUDO_PATH if use_pseudo else MHC_EMBEDDING_PATH
+    hla_embedding_path = MHC_EMBEDDING_PSEUDO_PATH if use_pseudo else MHC_EMBEDDING_PATH
+    from .model_assets import ensure_assets
+
+    ensure_assets(
+        FENNOMIXMHC_MODEL_DIR,
+        [Path(peptide_model_path).name, Path(hla_embedding_path).name],
     )
 
     peptide_encoder = ModelSeqEncoder()
@@ -255,7 +262,9 @@ def _load_external_hla_library(
     if hla_file_path.lower().endswith(".pkl"):
         with open(hla_file_path, "rb") as handle:
             hla_data = pickle.load(handle)
-        return hla_data["protein_df"].copy(), np.asarray(hla_data["embeds"], dtype=np.float32)
+        return hla_data["protein_df"].copy(), np.asarray(
+            hla_data["embeds"], dtype=np.float32
+        )
 
     if hla_file_path.lower().endswith(".fasta"):
         from fennomix_mhc.pipeline_api import PretrainedModels
@@ -330,7 +339,9 @@ def _build_allele_embedding_lookup(
     """Build a normalized allele -> embedding lookup."""
 
     lookup: dict[str, np.ndarray] = {}
-    for allele, embedding in zip(hla_df["allele"].astype(str), hla_embeddings):
+    for allele, embedding in zip(
+        hla_df["allele"].astype(str), hla_embeddings, strict=False
+    ):
         normalized = normalize_allele_name(allele)
         lookup.setdefault(normalized, embedding.astype(np.float32, copy=False))
     return lookup
@@ -478,7 +489,9 @@ class IndexedBindingDataset(Dataset):
     def __len__(self) -> int:
         return len(self.labels)
 
-    def __getitem__(self, index: int) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    def __getitem__(
+        self, index: int
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         if self.left_flank_indices is None or self.right_flank_indices is None:
             return (
                 self.peptide_indices[index],
@@ -593,9 +606,7 @@ class PairClassifierHead(nn.Module):
         ]
         if left_flank_embeddings is not None and right_flank_embeddings is not None:
             flank_mean = (left_flank_embeddings + right_flank_embeddings) / 2.0
-            features.extend(
-                [left_flank_embeddings, right_flank_embeddings, flank_mean]
-            )
+            features.extend([left_flank_embeddings, right_flank_embeddings, flank_mean])
         return torch.cat(features, dim=-1)
 
     def forward(
@@ -657,7 +668,9 @@ def prepare_binding_classifier_data(
     """Prepare indexed datasets and frozen embedding tables for training."""
 
     if fine_tune_hla_encoder and use_pseudo:
-        raise ValueError("fine_tune_hla_encoder is currently only supported for non-pseudo models.")
+        raise ValueError(
+            "fine_tune_hla_encoder is currently only supported for non-pseudo models."
+        )
 
     raw_df = load_binding_dataframe(
         dataset_path,
@@ -683,7 +696,9 @@ def prepare_binding_classifier_data(
             max_rows=None,
         )
         if len(raw_val_df) == 0:
-            raise ValueError("No valid rows were found in the external validation dataset.")
+            raise ValueError(
+                "No valid rows were found in the external validation dataset."
+            )
         total_rows += len(raw_val_df)
 
     if init_peptide_encoder_from_pretrained:
@@ -722,7 +737,9 @@ def prepare_binding_classifier_data(
             )
     else:
         val_binding_df = None
-    supported_rows = len(binding_df) + (0 if val_binding_df is None else len(val_binding_df))
+    supported_rows = len(binding_df) + (
+        0 if val_binding_df is None else len(val_binding_df)
+    )
     dropped_rows = total_rows - supported_rows
 
     train_binding_df = binding_df
@@ -746,7 +763,7 @@ def prepare_binding_classifier_data(
         pd.Index(split_df["right_flank"].unique()) if use_flanks else pd.Index([])
     )
     if val_binding_df is None:
-        allele_indices = binding_df["allele"].map(allele_to_idx).to_numpy(np.int64)
+        allele_indices = binding_df["allele"].map(allele_to_idx).to_numpy(np.int64)  # noqa: F841 - preserve archived preparation
         labels = binding_df["label"].to_numpy(np.float32)
         train_idx, val_idx = stratified_train_val_split(
             labels,
@@ -755,7 +772,9 @@ def prepare_binding_classifier_data(
         )
         train_binding_df = binding_df.iloc[train_idx].reset_index(drop=True)
         val_binding_df = binding_df.iloc[val_idx].reset_index(drop=True)
-    train_allele_indices = train_binding_df["allele"].map(allele_to_idx).to_numpy(np.int64)
+    train_allele_indices = (
+        train_binding_df["allele"].map(allele_to_idx).to_numpy(np.int64)
+    )
     val_allele_indices = val_binding_df["allele"].map(allele_to_idx).to_numpy(np.int64)
     train_labels = train_binding_df["label"].to_numpy(np.float32)
     val_labels = val_binding_df["label"].to_numpy(np.float32)
@@ -781,8 +800,12 @@ def prepare_binding_classifier_data(
             val_binding_df["sequence"].to_numpy(dtype="U"),
             val_allele_indices,
             val_labels,
-            None if not use_flanks else val_binding_df["left_flank"].to_numpy(dtype="U"),
-            None if not use_flanks else val_binding_df["right_flank"].to_numpy(dtype="U"),
+            None
+            if not use_flanks
+            else val_binding_df["left_flank"].to_numpy(dtype="U"),
+            None
+            if not use_flanks
+            else val_binding_df["right_flank"].to_numpy(dtype="U"),
         )
         peptide_embeddings = None
         if fine_tune_hla_encoder:
@@ -852,12 +875,18 @@ def prepare_binding_classifier_data(
                 device=device,
                 verbose=True,
             )
-        train_peptide_indices = train_binding_df["sequence"].map(peptide_to_idx).to_numpy(np.int64)
-        val_peptide_indices = val_binding_df["sequence"].map(peptide_to_idx).to_numpy(np.int64)
+        train_peptide_indices = (
+            train_binding_df["sequence"].map(peptide_to_idx).to_numpy(np.int64)
+        )
+        val_peptide_indices = (
+            val_binding_df["sequence"].map(peptide_to_idx).to_numpy(np.int64)
+        )
         train_left_flank_indices = (
             None
             if not use_flanks
-            else train_binding_df["left_flank"].map(left_flank_to_idx).to_numpy(np.int64)
+            else train_binding_df["left_flank"]
+            .map(left_flank_to_idx)
+            .to_numpy(np.int64)
         )
         val_left_flank_indices = (
             None
@@ -867,12 +896,16 @@ def prepare_binding_classifier_data(
         train_right_flank_indices = (
             None
             if not use_flanks
-            else train_binding_df["right_flank"].map(right_flank_to_idx).to_numpy(np.int64)
+            else train_binding_df["right_flank"]
+            .map(right_flank_to_idx)
+            .to_numpy(np.int64)
         )
         val_right_flank_indices = (
             None
             if not use_flanks
-            else val_binding_df["right_flank"].map(right_flank_to_idx).to_numpy(np.int64)
+            else val_binding_df["right_flank"]
+            .map(right_flank_to_idx)
+            .to_numpy(np.int64)
         )
         train_dataset = IndexedBindingDataset(
             train_peptide_indices,
@@ -967,8 +1000,7 @@ def _roc_auc_score(labels: np.ndarray, scores: np.ndarray) -> float:
     ranks[order] = np.arange(1, len(scores) + 1, dtype=np.float64)
     sum_pos_ranks = ranks[labels == 1].sum()
     return float(
-        (sum_pos_ranks - pos_count * (pos_count + 1) / 2.0)
-        / (pos_count * neg_count)
+        (sum_pos_ranks - pos_count * (pos_count + 1) / 2.0) / (pos_count * neg_count)
     )
 
 
@@ -1057,7 +1089,9 @@ def _run_classifier_epoch(
         peptide_batch = torch.from_numpy(peptide_embeddings[peptide_idx.numpy()]).to(
             device
         )
-        allele_batch = torch.from_numpy(allele_embeddings[allele_idx.numpy()]).to(device)
+        allele_batch = torch.from_numpy(allele_embeddings[allele_idx.numpy()]).to(
+            device
+        )
         left_flank_batch = None
         right_flank_batch = None
         if left_idx is not None and right_idx is not None:
@@ -1110,7 +1144,9 @@ def _run_classifier_epoch(
         epoch_labels = np.concatenate(labels_list)
         epoch_probs = 1.0 / (1.0 + np.exp(-epoch_logits))
         metrics["auroc"] = _roc_auc_score(epoch_labels, epoch_probs)
-        metrics["average_precision"] = _average_precision_score(epoch_labels, epoch_probs)
+        metrics["average_precision"] = _average_precision_score(
+            epoch_labels, epoch_probs
+        )
 
     return metrics
 
@@ -1136,7 +1172,8 @@ def _run_classifier_epoch_with_peptide_encoder(
     peptide_encoder.train(training)
     if flank_encoder is not None:
         flank_encoder.train(
-            training and any(param.requires_grad for param in flank_encoder.parameters())
+            training
+            and any(param.requires_grad for param in flank_encoder.parameters())
         )
 
     total_loss = 0.0
@@ -1158,12 +1195,16 @@ def _run_classifier_epoch_with_peptide_encoder(
                 right_flank_sequences,
             ) = batch
         peptide_tokens = get_ascii_indices(list(peptide_sequences)).to(device)
-        allele_batch = torch.from_numpy(allele_embeddings[allele_idx.numpy()]).to(device)
+        allele_batch = torch.from_numpy(allele_embeddings[allele_idx.numpy()]).to(
+            device
+        )
         left_flank_batch = None
         right_flank_batch = None
         if left_flank_sequences is not None and right_flank_sequences is not None:
             left_flank_tokens = get_ascii_indices(list(left_flank_sequences)).to(device)
-            right_flank_tokens = get_ascii_indices(list(right_flank_sequences)).to(device)
+            right_flank_tokens = get_ascii_indices(list(right_flank_sequences)).to(
+                device
+            )
         labels = labels.to(device)
 
         if training:
@@ -1212,7 +1253,9 @@ def _run_classifier_epoch_with_peptide_encoder(
         epoch_labels = np.concatenate(labels_list)
         epoch_probs = 1.0 / (1.0 + np.exp(-epoch_logits))
         metrics["auroc"] = _roc_auc_score(epoch_labels, epoch_probs)
-        metrics["average_precision"] = _average_precision_score(epoch_labels, epoch_probs)
+        metrics["average_precision"] = _average_precision_score(
+            epoch_labels, epoch_probs
+        )
 
     return metrics
 
@@ -1306,7 +1349,9 @@ def _run_classifier_epoch_with_hla_encoder(
         epoch_labels = np.concatenate(labels_list)
         epoch_probs = 1.0 / (1.0 + np.exp(-epoch_logits))
         metrics["auroc"] = _roc_auc_score(epoch_labels, epoch_probs)
-        metrics["average_precision"] = _average_precision_score(epoch_labels, epoch_probs)
+        metrics["average_precision"] = _average_precision_score(
+            epoch_labels, epoch_probs
+        )
 
     return metrics
 
@@ -1333,7 +1378,8 @@ def _run_classifier_epoch_with_encoders(
     peptide_encoder.train(training)
     if flank_encoder is not None:
         flank_encoder.train(
-            training and any(param.requires_grad for param in flank_encoder.parameters())
+            training
+            and any(param.requires_grad for param in flank_encoder.parameters())
         )
     hla_encoder.train(training)
 
@@ -1361,7 +1407,9 @@ def _run_classifier_epoch_with_encoders(
         right_flank_batch = None
         if left_flank_sequences is not None and right_flank_sequences is not None:
             left_flank_tokens = get_ascii_indices(list(left_flank_sequences)).to(device)
-            right_flank_tokens = get_ascii_indices(list(right_flank_sequences)).to(device)
+            right_flank_tokens = get_ascii_indices(list(right_flank_sequences)).to(
+                device
+            )
         labels = labels.to(device)
 
         if training:
@@ -1411,7 +1459,9 @@ def _run_classifier_epoch_with_encoders(
         epoch_labels = np.concatenate(labels_list)
         epoch_probs = 1.0 / (1.0 + np.exp(-epoch_logits))
         metrics["auroc"] = _roc_auc_score(epoch_labels, epoch_probs)
-        metrics["average_precision"] = _average_precision_score(epoch_labels, epoch_probs)
+        metrics["average_precision"] = _average_precision_score(
+            epoch_labels, epoch_probs
+        )
 
     return metrics
 
@@ -1437,9 +1487,13 @@ def _predict_classifier_logits(
     with torch.no_grad():
         for start in range(0, len(peptide_indices), batch_size):
             stop = min(start + batch_size, len(peptide_indices))
-            peptide_batch = torch.from_numpy(peptide_embeddings[peptide_indices[start:stop]])
+            peptide_batch = torch.from_numpy(
+                peptide_embeddings[peptide_indices[start:stop]]
+            )
             peptide_batch = peptide_batch.to(device)
-            allele_batch = torch.from_numpy(allele_embeddings[allele_indices[start:stop]])
+            allele_batch = torch.from_numpy(
+                allele_embeddings[allele_indices[start:stop]]
+            )
             allele_batch = allele_batch.to(device)
             left_flank_batch = None
             right_flank_batch = None
@@ -1455,13 +1509,17 @@ def _predict_classifier_logits(
                 right_flank_batch = torch.from_numpy(
                     right_flank_embeddings[right_flank_indices[start:stop]]
                 ).to(device)
-            logits[start:stop] = _call_classifier(
-                model,
-                allele_batch,
-                peptide_batch,
-                left_flank_embeddings=left_flank_batch,
-                right_flank_embeddings=right_flank_batch,
-            ).cpu().numpy()
+            logits[start:stop] = (
+                _call_classifier(
+                    model,
+                    allele_batch,
+                    peptide_batch,
+                    left_flank_embeddings=left_flank_batch,
+                    right_flank_embeddings=right_flank_batch,
+                )
+                .cpu()
+                .numpy()
+            )
 
     return logits
 
@@ -1489,7 +1547,9 @@ def _predict_classifier_logits_with_hla_encoder(
     with torch.no_grad():
         for start in range(0, len(peptide_indices), batch_size):
             stop = min(start + batch_size, len(peptide_indices))
-            peptide_batch = torch.from_numpy(peptide_embeddings[peptide_indices[start:stop]])
+            peptide_batch = torch.from_numpy(
+                peptide_embeddings[peptide_indices[start:stop]]
+            )
             peptide_batch = peptide_batch.to(device)
             hla_batch = torch.from_numpy(hla_esm_embeddings[allele_indices[start:stop]])
             hla_batch = hla_batch.to(device)
@@ -1508,13 +1568,17 @@ def _predict_classifier_logits_with_hla_encoder(
                 right_flank_batch = torch.from_numpy(
                     right_flank_embeddings[right_flank_indices[start:stop]]
                 ).to(device)
-            logits[start:stop] = _call_classifier(
-                model,
-                allele_batch,
-                peptide_batch,
-                left_flank_embeddings=left_flank_batch,
-                right_flank_embeddings=right_flank_batch,
-            ).cpu().numpy()
+            logits[start:stop] = (
+                _call_classifier(
+                    model,
+                    allele_batch,
+                    peptide_batch,
+                    left_flank_embeddings=left_flank_batch,
+                    right_flank_embeddings=right_flank_batch,
+                )
+                .cpu()
+                .numpy()
+            )
 
     return logits
 
@@ -1527,6 +1591,13 @@ def _load_binding_classifier_checkpoint(
     """Load a saved classifier head checkpoint."""
 
     device = _resolve_device(device)
+    if (
+        Path(checkpoint_path).resolve()
+        == (Path(FENNOMIXMHC_MODEL_DIR) / "binding_classifier.pt").resolve()
+    ):
+        from .model_assets import ensure_assets
+
+        ensure_assets(FENNOMIXMHC_MODEL_DIR, ["binding_classifier.pt"])
     checkpoint = torch.load(checkpoint_path, weights_only=True, map_location=device)
     config = checkpoint.get("config", {})
 
@@ -1651,7 +1722,9 @@ def predict_binding_classifier(
     allele_lookup = _build_allele_embedding_lookup(hla_df, hla_embeddings)
     df = pd.read_csv(dataset_path, nrows=max_rows)
     result_df = df.copy()
-    result_df["sequence"] = result_df[peptide_column].astype(str).str.strip().str.upper()
+    result_df["sequence"] = (
+        result_df[peptide_column].astype(str).str.strip().str.upper()
+    )
     result_df["normalized_allele"] = result_df[allele_column].map(normalize_allele_name)
     if use_flanks:
         result_df["left_flank"] = (
@@ -1669,9 +1742,9 @@ def predict_binding_classifier(
     unsupported_allele = ~result_df["normalized_allele"].isin(allele_lookup)
 
     result_df.loc[invalid_sequence, "classifier_status"] = "invalid_sequence"
-    result_df.loc[
-        ~invalid_sequence & invalid_length, "classifier_status"
-    ] = "invalid_length"
+    result_df.loc[~invalid_sequence & invalid_length, "classifier_status"] = (
+        "invalid_length"
+    )
     result_df.loc[
         ~invalid_sequence & ~invalid_length & invalid_allele, "classifier_status"
     ] = "invalid_allele"
@@ -1686,9 +1759,13 @@ def predict_binding_classifier(
     result_df["classifier_probability"] = np.nan
 
     if supported_mask.any():
-        supported_df = result_df.loc[supported_mask, ["sequence", "normalized_allele"]].copy()
+        supported_df = result_df.loc[
+            supported_mask, ["sequence", "normalized_allele"]
+        ].copy()
         if use_flanks:
-            supported_df["left_flank"] = result_df.loc[supported_mask, "left_flank"].values
+            supported_df["left_flank"] = result_df.loc[
+                supported_mask, "left_flank"
+            ].values
             supported_df["right_flank"] = result_df.loc[
                 supported_mask, "right_flank"
             ].values
@@ -1733,8 +1810,8 @@ def predict_binding_classifier(
                 device=loaded.device,
                 verbose=True,
             )
-            left_flank_indices = supported_df["left_flank"].map(left_flank_to_idx).to_numpy(
-                np.int64
+            left_flank_indices = (
+                supported_df["left_flank"].map(left_flank_to_idx).to_numpy(np.int64)
             )
             right_flank_indices = (
                 supported_df["right_flank"].map(right_flank_to_idx).to_numpy(np.int64)
@@ -1743,9 +1820,11 @@ def predict_binding_classifier(
         unique_alleles = pd.Index(supported_df["normalized_allele"].unique())
         allele_to_idx = {allele: idx for idx, allele in enumerate(unique_alleles)}
 
-        peptide_indices = supported_df["sequence"].map(peptide_to_idx).to_numpy(np.int64)
-        allele_indices = supported_df["normalized_allele"].map(allele_to_idx).to_numpy(
-            np.int64
+        peptide_indices = (
+            supported_df["sequence"].map(peptide_to_idx).to_numpy(np.int64)
+        )
+        allele_indices = (
+            supported_df["normalized_allele"].map(allele_to_idx).to_numpy(np.int64)
         )
         if hla_encoder is not None:
             hla_sequence_lookup = _build_allele_sequence_lookup(hla_df)
@@ -1933,7 +2012,11 @@ def train_binding_classifier(
         model.load_state_dict(resumed.model.state_dict())
         if fine_tune_peptide_encoder and resumed.peptide_encoder is not None:
             peptide_encoder.load_state_dict(resumed.peptide_encoder.state_dict())
-        if fine_tune_flank_encoder and resumed.flank_encoder is not None and flank_encoder is not None:
+        if (
+            fine_tune_flank_encoder
+            and resumed.flank_encoder is not None
+            and flank_encoder is not None
+        ):
             flank_encoder.load_state_dict(resumed.flank_encoder.state_dict())
         if fine_tune_hla_encoder and resumed.hla_encoder is not None:
             hla_encoder.load_state_dict(resumed.hla_encoder.state_dict())
@@ -1989,7 +2072,9 @@ def train_binding_classifier(
         optimizer = torch.optim.Adam(optim_groups, weight_decay=weight_decay)
     elif fine_tune_peptide_encoder:
         if peptide_encoder is None:
-            raise ValueError("fine_tune_peptide_encoder requires a loaded peptide encoder.")
+            raise ValueError(
+                "fine_tune_peptide_encoder requires a loaded peptide encoder."
+            )
         for param in peptide_encoder.parameters():
             param.requires_grad = True
         peptide_encoder.to(device)
@@ -2216,7 +2301,9 @@ def train_binding_classifier(
                     "dropout": dropout,
                     "embedding_dim": model.embedding_dim,
                     "use_pseudo": use_pseudo,
-                    "hla_file_path": None if hla_file_path is None else str(hla_file_path),
+                    "hla_file_path": None
+                    if hla_file_path is None
+                    else str(hla_file_path),
                     "validation_dataset_path": (
                         None
                         if validation_dataset_path is None
@@ -2321,7 +2408,9 @@ def train_binding_classifier(
         "best_epoch": best_epoch,
         "best_metrics": best_metrics,
     }
-    with open(out_folder / "binding_classifier_metrics.json", "w", encoding="utf-8") as handle:
+    with open(
+        out_folder / "binding_classifier_metrics.json", "w", encoding="utf-8"
+    ) as handle:
         json.dump(summary, handle, indent=2)
 
     return summary

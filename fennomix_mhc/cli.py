@@ -40,6 +40,38 @@ def check():
 
 
 @run.command(
+    "download-models",
+    help="Fetch/check four pinned release assets. Candidate release is not yet published.",
+)
+@click.option(
+    "--model-dir", type=click.Path(), default=None, help="Model cache directory."
+)
+@click.option(
+    "--model-version",
+    default=None,
+    help="Fixed release tag, e.g. v0.1.0-rc1; never latest.",
+)
+@click.option(
+    "--base-url",
+    default=None,
+    help="Optional trusted HTTPS mirror; pinned SHA256 still enforced.",
+)
+@click.option(
+    "--offline",
+    is_flag=True,
+    default=None,
+    help="Validate local cache without downloading.",
+)
+def download_models(model_dir, model_version, base_url, offline):
+    from fennomix_mhc.model_assets import download_release_models
+
+    for name, path in download_release_models(
+        model_dir, model_version, base_url, offline
+    ).items():
+        click.echo(f"Verified {name}: {path}")
+
+
+@run.command(
     "embed-proteins", help="Embed MHC class I proteins using FennOmix-MHC MHC encoder"
 )
 @click.option(

@@ -21,7 +21,13 @@ fi
 conda run -n $ENV_NAME --no-capture-output pip freeze
 
 # conda 'run' vs. 'activate', cf. https://stackoverflow.com/a/72395091
-conda run -n $ENV_NAME --no-capture-output pip install -e "../.$INSTALL_STRING"
+CONSTRAINT_ARGS=()
+if [ "$PYTHON_VERSION" = "3.11" ]; then
+  CONSTRAINT_ARGS=(-c ../requirements/constraints-cpu-py311.txt)
+  conda run -n "$ENV_NAME" --no-capture-output pip install torch==2.9.0 --index-url https://download.pytorch.org/whl/cpu
+fi
+conda run -n $ENV_NAME --no-capture-output pip install -e "../.$INSTALL_STRING" "${CONSTRAINT_ARGS[@]}"
+conda run -n "$ENV_NAME" --no-capture-output pip check
 
 conda run -n $ENV_NAME --no-capture-output pip freeze
 

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=69", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -17,7 +17,8 @@ maintainers = [
 ]
 description = "FennOmix-MHC"
 readme = "README.md"
-license = {file = "LICENSE"}
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 keywords = [
   "contrastive learning", "protein language model",
   "immunopeptidomics", "mass spectrometry",
@@ -44,10 +45,10 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://fennomix.lab.westlake.edu.cn"
-Documentation = "https://readthedocs.org"
+Documentation = "https://github.com/FennOmix/FennOmix.MHC#readme"
 Repository = "https://github.com/FennOmix/fennomix.mhc.git"
 "Bug Tracker" = "https://github.com/FennOmix/fennomix.mhc/issues"
-Changelog = "https://github.com/FennOmix/fennomix.mhc/blob/main/CHANGELOG.md"
+Changelog = "https://github.com/FennOmix/FennOmix.MHC/releases"
 
 [project.scripts]
 fennomix-mhc = "fennomix_mhc.cli:run"
