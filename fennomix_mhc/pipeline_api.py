@@ -2,8 +2,6 @@
 import logging
 import os
 import pickle
-import ssl
-import urllib.request
 from pathlib import Path
 
 import esm
@@ -43,6 +41,10 @@ from fennomix_mhc.mhc_binding_model import (
     embed_hla_esm_list,
     embed_peptides,
 )
+from fennomix_mhc.binding_classifier import (
+    predict_binding_classifier as _predict_binding_classifier,
+    train_binding_classifier as _train_binding_classifier,
+)
 from fennomix_mhc.mhc_binding_retriever import MHCBindingRetriever
 from fennomix_mhc.mhc_utils import NonSpecificDigest
 
@@ -78,7 +80,12 @@ class PretrainedModels:
         """
         self.device = _set_device(device)
         self._use_pseudo = use_pseudo
-        _download_pretrained_models()
+        _download_pretrained_models(required_keys=[
+            PEPTIDE_MODEL_PSEUDO_KEY if use_pseudo else PEPTIDE_MODEL_KEY,
+            MHC_MODEL_PSEUDO_KEY if use_pseudo else MHC_MODEL_KEY,
+            MHC_EMBEDDING_PSEUDO_KEY if use_pseudo else MHC_EMBEDDING_KEY,
+            "background_fasta",
+        ])
         self.hla_encoder = (
             self._load_mhc_model_pseudo() if use_pseudo else self._load_mhc_model()
         )
@@ -1053,6 +1060,179 @@ def deconvolute_and_predict_peptides(
     print(f"Peptide results saved to: {output_file_path}")
 
 
+def train_binding_classifier(
+    dataset_path: str | Path,
+    out_folder: str | Path,
+    validation_dataset_path: str | Path | None = None,
+    validation_fraction: float = 0.05,
+    batch_size: int = 4096,
+    embedding_batch_size: int = 4096,
+    epochs: int = 5,
+    head_learning_rate: float = 1e-3,
+    weight_decay: float = 1e-5,
+    dropout: float = 0.2,
+    hidden_dims: tuple[int, ...] = (512, 128),
+    min_peptide_length: int = 8,
+    max_peptide_length: int = 15,
+    random_state: int = 42,
+    device: str = "cuda",
+    use_pseudo: bool = False,
+    hla_file_path: str | Path | None = None,
+    use_flanks: bool = False,
+    left_flank_column: str = "left",
+    right_flank_column: str = "right",
+    separate_flank_encoder: bool = False,
+    fine_tune_peptide_encoder: bool = False,
+    fine_tune_flank_encoder: bool = False,
+    init_peptide_encoder_from_pretrained: bool = True,
+    init_flank_encoder_from_pretrained: bool = True,
+    peptide_encoder_learning_rate: float = 1e-5,
+    flank_encoder_learning_rate: float = 1e-5,
+    fine_tune_hla_encoder: bool = False,
+    hla_encoder_learning_rate: float = 5e-6,
+    resume_checkpoint_path: str | Path | None = None,
+    num_workers: int = 0,
+    max_rows: int | None = None,
+    pos_weight: float | None = None,
+    scheduler: str = "none",
+    scheduler_warmup_fraction: float = 0.05,
+    early_stopping_patience: int | None = None,
+    early_stopping_min_delta: float = 0.0,
+    learning_rate: float | None = None,
+    encoder_learning_rate: float | None = None,
+) -> dict:
+    """Train a frozen-encoder supervised binding classifier.
+
+    The classifier reuses the pretrained FennOmix peptide embeddings and builtin HLA
+    embedding library, then trains a lightweight MLP on top of pairwise features
+    derived from those frozen embeddings.
+
+    Args:
+        dataset_path: CSV file containing pairwise labels with peptide/HLA columns.
+        out_folder: Output directory for the classifier checkpoint and metrics.
+        validation_dataset_path: Optional external validation CSV. If provided, no internal split is created.
+        validation_fraction: Fraction of rows reserved for validation.
+        batch_size: Batch size used for the classifier head.
+        embedding_batch_size: Batch size used when embedding unique peptides.
+        epochs: Number of classifier training epochs.
+        head_learning_rate: Optimizer learning rate for the classifier head.
+        weight_decay: Weight decay used by the optimizer.
+        dropout: Dropout used inside the MLP head.
+        hidden_dims: Hidden layer sizes for the MLP head.
+        min_peptide_length: Minimum supported peptide length.
+        max_peptide_length: Maximum supported peptide length.
+        random_state: Random seed for the train/validation split.
+        device: Device string ('cuda', 'cpu', or 'mps').
+        use_pseudo: Whether to use the pseudo peptide encoder / HLA library.
+        hla_file_path: Optional custom HLA library (.pkl or .fasta) merged with the builtin one.
+        use_flanks: Whether to include left/right flank sequences as side features.
+        left_flank_column: Input column name for the left flank sequence.
+        right_flank_column: Input column name for the right flank sequence.
+        separate_flank_encoder: Whether to use a dedicated sequence encoder for flank sequences.
+        fine_tune_peptide_encoder: Whether to unfreeze and optimize the peptide encoder.
+        fine_tune_flank_encoder: Whether to unfreeze and optimize the dedicated flank encoder.
+        init_peptide_encoder_from_pretrained: Whether to initialize the peptide encoder from the pretrained checkpoint.
+        init_flank_encoder_from_pretrained: Whether to initialize the dedicated flank encoder from the pretrained peptide encoder.
+        peptide_encoder_learning_rate: Learning rate used for the peptide encoder when fine-tuning.
+        flank_encoder_learning_rate: Learning rate used for the flank encoder when fine-tuning.
+        fine_tune_hla_encoder: Whether to unfreeze and optimize the HLA encoder from frozen ESM features.
+        hla_encoder_learning_rate: Learning rate used for the HLA encoder when fine-tuning.
+        resume_checkpoint_path: Optional classifier checkpoint used to initialize/further train.
+        num_workers: Number of dataloader workers.
+        max_rows: Optional row cap for quick experiments.
+        pos_weight: Optional positive-class weight for BCEWithLogitsLoss.
+        scheduler: Optional scheduler name. Supported: `none`, `cosine`.
+        scheduler_warmup_fraction: Warmup fraction for the scheduler.
+        early_stopping_patience: Stop after this many non-improving epochs. `None` disables early stopping.
+        early_stopping_min_delta: Minimum validation AP improvement to reset early stopping.
+        learning_rate: Legacy alias for ``head_learning_rate``.
+        encoder_learning_rate: Legacy alias for ``peptide_encoder_learning_rate``.
+
+    Returns:
+        A metrics/configuration summary dictionary.
+    """
+
+    return _train_binding_classifier(
+        dataset_path=dataset_path,
+        out_folder=out_folder,
+        validation_dataset_path=validation_dataset_path,
+        validation_fraction=validation_fraction,
+        batch_size=batch_size,
+        embedding_batch_size=embedding_batch_size,
+        epochs=epochs,
+        head_learning_rate=head_learning_rate,
+        weight_decay=weight_decay,
+        dropout=dropout,
+        hidden_dims=hidden_dims,
+        min_peptide_length=min_peptide_length,
+        max_peptide_length=max_peptide_length,
+        random_state=random_state,
+        device=device,
+        use_pseudo=use_pseudo,
+        hla_file_path=hla_file_path,
+        use_flanks=use_flanks,
+        left_flank_column=left_flank_column,
+        right_flank_column=right_flank_column,
+        separate_flank_encoder=separate_flank_encoder,
+        fine_tune_peptide_encoder=fine_tune_peptide_encoder,
+        fine_tune_flank_encoder=fine_tune_flank_encoder,
+        init_peptide_encoder_from_pretrained=init_peptide_encoder_from_pretrained,
+        init_flank_encoder_from_pretrained=init_flank_encoder_from_pretrained,
+        peptide_encoder_learning_rate=peptide_encoder_learning_rate,
+        flank_encoder_learning_rate=flank_encoder_learning_rate,
+        fine_tune_hla_encoder=fine_tune_hla_encoder,
+        hla_encoder_learning_rate=hla_encoder_learning_rate,
+        resume_checkpoint_path=resume_checkpoint_path,
+        num_workers=num_workers,
+        max_rows=max_rows,
+        pos_weight=pos_weight,
+        scheduler=scheduler,
+        scheduler_warmup_fraction=scheduler_warmup_fraction,
+        early_stopping_patience=early_stopping_patience,
+        early_stopping_min_delta=early_stopping_min_delta,
+        learning_rate=learning_rate,
+        encoder_learning_rate=encoder_learning_rate,
+    )
+
+
+def predict_binding_classifier(
+    dataset_path: str | Path,
+    checkpoint_path: str | Path,
+    out_file: str | Path,
+    peptide_column: str = "pep",
+    allele_column: str = "mhc",
+    left_flank_column: str = "left",
+    right_flank_column: str = "right",
+    hla_file_path: str | Path | None = None,
+    min_peptide_length: int = 8,
+    max_peptide_length: int = 15,
+    batch_size: int = 4096,
+    embedding_batch_size: int = 4096,
+    device: str = "cuda",
+    use_pseudo: bool | None = None,
+    max_rows: int | None = None,
+) -> dict:
+    """Run a trained binding classifier checkpoint on peptide/HLA pairs from CSV."""
+
+    return _predict_binding_classifier(
+        dataset_path=dataset_path,
+        checkpoint_path=checkpoint_path,
+        out_file=out_file,
+        peptide_column=peptide_column,
+        allele_column=allele_column,
+        left_flank_column=left_flank_column,
+        right_flank_column=right_flank_column,
+        hla_file_path=hla_file_path,
+        min_peptide_length=min_peptide_length,
+        max_peptide_length=max_peptide_length,
+        batch_size=batch_size,
+        embedding_batch_size=embedding_batch_size,
+        device=device,
+        use_pseudo=use_pseudo,
+        max_rows=max_rows,
+    )
+
+
 def _deconvolute_without_save(
     pretrained_models: PretrainedModels,
     peptide_list: list,
@@ -1128,97 +1308,25 @@ def _set_device(device: str) -> str:
 
 
 def _download_pretrained_models(
-    base_url: str = None, model_dir: str = FENNOMIXMHC_MODEL_DIR
+    base_url: str = None, model_dir: str = FENNOMIXMHC_MODEL_DIR,
+    *, required_keys=None, offline=None,
 ):
-    """Download pretrained model files if they do not already exist.
+    """Resolve assets with normal TLS, pinned known hashes and offline support.
 
-    Downloads model weights, embeddings, and background FASTA from a remote URL.
-    Skips download if files are already present.
-
-    Args:
-        base_url: Base URL for downloading models. If None, uses default from settings.
-        model_dir: Local directory to save downloaded models. Defaults to FENNOMIXMHC_MODEL_DIR.
-
-    Returns:
-        None
-
-    Raises:
-        RuntimeError: If any download fails.
+    With no key selection, retain the historical complete asset group. Normal
+    model construction requests only the original or pseudo group it needs.
     """
-    if base_url is None:
-        base_url = global_settings["download_url"]
-    base_url += "" if base_url.endswith("/") else "/"
-    os.makedirs(model_dir, exist_ok=True)
+    from .model_assets import ensure_assets
 
-    peptide_url = base_url + global_settings[PEPTIDE_MODEL_KEY]
-    hla_url = base_url + global_settings[MHC_MODEL_KEY]
-    hla_embedding_url = base_url + global_settings[MHC_EMBEDDING_KEY]
-    peptide_pseudo_url = base_url + global_settings[PEPTIDE_MODEL_PSEUDO_KEY]
-    hla_pseudo_url = base_url + global_settings[MHC_MODEL_PSEUDO_KEY]
-    hla_embedding_pseudo_url = base_url + global_settings[MHC_EMBEDDING_PSEUDO_KEY]
-    background_fasta_url = base_url + global_settings["background_fasta"]
-
-    if os.path.exists(MHC_MODEL_PATH) and os.path.exists(PEPTIDE_MODEL_PATH):
-        logging.info("Pretrained models already exist. Skipping download.")
-        return
-
-    logging.info(
-        f"Downloading required files ...:\n"
-        f"  `{global_settings[PEPTIDE_MODEL_KEY]}` from `{peptide_url}`\n"
-        f"  `{global_settings[MHC_MODEL_KEY]}` from`{hla_url}`\n"
-        f"  `{global_settings[MHC_EMBEDDING_KEY]}` from`{hla_embedding_url}`\n"
-        f"  `{global_settings[PEPTIDE_MODEL_PSEUDO_KEY]}` from `{peptide_pseudo_url}`\n"
-        f"  `{global_settings[MHC_MODEL_PSEUDO_KEY]}` from`{hla_pseudo_url}`\n"
-        f"  `{global_settings[MHC_EMBEDDING_PSEUDO_KEY]}` from`{hla_embedding_pseudo_url}`\n"
-        f"  `{global_settings['background_fasta']}` from`{background_fasta_url}`"
+    keys = required_keys if required_keys is not None else [
+        PEPTIDE_MODEL_KEY, MHC_MODEL_KEY, MHC_EMBEDDING_KEY,
+        PEPTIDE_MODEL_PSEUDO_KEY, MHC_MODEL_PSEUDO_KEY,
+        MHC_EMBEDDING_PSEUDO_KEY, "background_fasta",
+    ]
+    return ensure_assets(
+        model_dir, [global_settings[key] for key in keys],
+        base_url or global_settings["download_url"], offline=offline,
     )
-    try:
-        context = ssl._create_unverified_context()
-
-        logging.info(f"Downloading `{global_settings[MHC_EMBEDDING_KEY]}` ...")
-        requests = urllib.request.urlopen(
-            hla_embedding_url, context=context, timeout=10
-        )
-        with open(MHC_EMBEDDING_PATH, "wb") as f:
-            f.write(requests.read())
-
-        logging.info(f"Downloading `{global_settings[MHC_EMBEDDING_PSEUDO_KEY]}` ...")
-        requests = urllib.request.urlopen(
-            hla_embedding_pseudo_url, context=context, timeout=10
-        )
-        with open(MHC_EMBEDDING_PSEUDO_PATH, "wb") as f:
-            f.write(requests.read())
-
-        logging.info(f"Downloading `{global_settings['background_fasta']}` ...")
-        requests = urllib.request.urlopen(
-            background_fasta_url, context=context, timeout=10
-        )
-        with open(BACKGROUND_FASTA_PATH, "wb") as f:
-            f.write(requests.read())
-
-        logging.info(f"Downloading `{global_settings[PEPTIDE_MODEL_KEY]}` ...")
-        requests = urllib.request.urlopen(peptide_url, context=context, timeout=10)
-        with open(PEPTIDE_MODEL_PATH, "wb") as f:
-            f.write(requests.read())
-
-        logging.info(f"Downloading `{global_settings[PEPTIDE_MODEL_PSEUDO_KEY]}` ...")
-        requests = urllib.request.urlopen(
-            peptide_pseudo_url, context=context, timeout=10
-        )
-        with open(PEPTIDE_MODEL_PSEUDO_PATH, "wb") as f:
-            f.write(requests.read())
-
-        logging.info(f"Downloading `{global_settings[MHC_MODEL_KEY]}` ...")
-        requests = urllib.request.urlopen(hla_url, context=context, timeout=10)
-        with open(MHC_MODEL_PATH, "wb") as f:
-            f.write(requests.read())
-
-        logging.info(f"Downloading `{global_settings[MHC_MODEL_PSEUDO_KEY]}` ...")
-        requests = urllib.request.urlopen(hla_pseudo_url, context=context, timeout=10)
-        with open(MHC_MODEL_PSEUDO_PATH, "wb") as f:
-            f.write(requests.read())
-    except Exception as e:
-        raise RuntimeError(f"Failed to download models: {e}") from e
 
 
 def _load_protein_embeddings(pretrained_models: PretrainedModels, hla_file_path):

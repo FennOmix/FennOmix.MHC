@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools == 63.0"]
+requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -17,7 +17,7 @@ maintainers = [
 ]
 description = "FennOmix-MHC"
 readme = "README.md"
-license = {file = "LICENSE.txt"}
+license = {file = "LICENSE"}
 keywords = [
   "contrastive learning", "protein language model",
   "immunopeptidomics", "mass spectrometry",
@@ -64,6 +64,10 @@ py-modules = []
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["fennomix*"]
+exclude = ["fennomix_mhc.test*"]
+
+[tool.setuptools.package-data]
+fennomix_mhc = ["constants/*.yaml", "constants/*.json"]
 
 [tool.setuptools.dynamic]
 # https://stackoverflow.com/a/73600610[from alphaX]

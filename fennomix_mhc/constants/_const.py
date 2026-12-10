@@ -6,9 +6,13 @@ CONST_FOLDER = os.path.dirname(__file__)
 
 global_settings = load_yaml(os.path.join(CONST_FOLDER, "global_settings.yaml"))
 
-FENNOMIXMHC_HOME = os.path.expanduser(global_settings["FENNOMIXMHC_HOME"])
+FENNOMIXMHC_HOME = os.path.expanduser(
+    os.environ.get("FENNOMIX_MHC_HOME", global_settings["FENNOMIXMHC_HOME"])
+)
 
-FENNOMIXMHC_MODEL_DIR = os.path.join(FENNOMIXMHC_HOME, "foundation_model")
+FENNOMIXMHC_MODEL_DIR = os.path.abspath(os.path.expanduser(
+    os.environ.get("FENNOMIX_MHC_MODEL_DIR", os.path.join(FENNOMIXMHC_HOME, "foundation_model"))
+))
 
 MHC_MODEL_KEY = "mhc_model"
 PEPTIDE_MODEL_KEY = "peptide_model"
